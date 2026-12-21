@@ -22,6 +22,10 @@ export function useLedger() {
   return useSyncExternalStore(subscribeLedger, getLedgerSnapshot, getServerSnapshot);
 }
 
+/** What the counter does and does not observe; shown as the badge's tooltip. */
+const LEDGER_SCOPE =
+  "Counts fetch, XHR, WebSocket, EventSource and sendBeacon calls made by scripts on this page after it loaded. The page’s own asset requests are not counted.";
+
 export function PrivacyLedger({ compact = false }: { compact?: boolean }) {
   const ledger = useLedger();
   const clean = ledger.requests === 0;
@@ -30,13 +34,14 @@ export function PrivacyLedger({ compact = false }: { compact?: boolean }) {
     <span
       role="status"
       aria-live="polite"
+      title={LEDGER_SCOPE}
       className={`tag font-body whitespace-normal ${clean ? "" : "tag-pink"}`}
     >
       {clean
         ? compact
-          ? "0 network requests"
-          : "0 network requests since you arrived"
-        : `Privacy ledger: ${ledger.requests} request${ledger.requests === 1 ? "" : "s"} attempted`}
+          ? "0 network requests since load"
+          : "0 network requests attempted since this page loaded"
+        : `Privacy ledger: ${ledger.requests} network request${ledger.requests === 1 ? "" : "s"} attempted since load`}
     </span>
   );
 }

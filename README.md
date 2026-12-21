@@ -2,8 +2,9 @@
 
 Turn an exported WhatsApp chat into a swipeable, shareable year in review — **100% on your
 device**. No server, no uploads, no accounts, no analytics. The production build ships a
-Content-Security-Policy with `connect-src 'none'`, so the browser itself refuses any outbound
-request.
+Content-Security-Policy with `connect-src 'none'`, so the browser refuses fetch, XHR, WebSocket,
+EventSource and beacon requests from the page; the page's own HTML, CSS, JS and fonts are the
+only requests it makes, and `connect-src` does not govern navigations.
 
 ## Why manual export?
 
@@ -28,12 +29,17 @@ legitimate path — Whatstat parses that file locally.
 - **Report picks**: in the report section you choose which words (up to 6) and phrases (the
   highest-ranked kept one becomes the caption) appear on the story cards; the choice is saved
   on the summary in the on-device library.
+- **Spectator**: choose Spectator in the review step when you never sent a message in a chat. The
+  report records `spectator: true`; the balance card shows a spectator split, the connection card
+  shows no personal reply time, chat-wide cards switch to the chat's voice, and the archetype
+  becomes The Spectator.
 - **Story & share cards**: full-screen swipeable/clickable story deck, plus on-device Canvas 2D
   rendering of PNGs in story (1080×1920), square (1080×1080) and poster (1080×1350) formats.
   Native share sheet on touch devices, download on desktop.
-- **Library & comparisons**: Wrapped summaries are persisted in IndexedDB by default (derived
-  numbers + top words/emojis — never raw messages), with per-summary delete and reset-all.
-  Compare chats side by side and see year-over-year deltas for the same chat.
+- **Library & comparisons**: Wrapped summaries are persisted in IndexedDB by default — chat
+  title, participant names, counts and timings, top words (up to 50), top phrases (up to 50),
+  top emojis (up to 12), and the archetype; never whole messages — with per-summary delete and
+  reset-all. Compare chats side by side and see year-over-year deltas for the same chat.
 - **Privacy by architecture**: static export, zero third-party runtime assets (self-hosted
   fonts), no cookies/localStorage, live Privacy Ledger counter, `/privacy` and `/how-to-export`
   pages, incident-safe CSP in production.
@@ -150,7 +156,8 @@ See `CONTEXT.md` for the domain glossary. Design notes:
 - Emoji glyphs in exported PNGs come from the user's system emoji font, so cards can differ
   slightly across operating systems.
 - `Me` is guessed from the filename/participants and confirmed by the user; iOS display names
-  for yourself depend on your address-book entry.
+  for yourself depend on your address-book entry. In a chat where you never sent a message,
+  pick Spectator in the review step.
 - Timestamps are interpreted in the exporting device's local timezone (as written in the file).
 
 Not affiliated with or endorsed by WhatsApp or Meta. "WhatsApp" is a trademark of Meta

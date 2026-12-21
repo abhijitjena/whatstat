@@ -19,13 +19,13 @@ const body = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Whatstat: your WhatsApp year, unwrapped",
+  title: "Whatstat: your WhatsApp Wrapped",
   description:
     "Turn an exported WhatsApp chat into shareable year-in-review cards, computed entirely on your device. No uploads, no accounts, no server.",
   applicationName: "Whatstat",
   keywords: ["WhatsApp Wrapped", "WhatsApp stats", "chat analyzer", "privacy", "on-device"],
   openGraph: {
-    title: "Whatstat: your WhatsApp year, unwrapped",
+    title: "Whatstat: your WhatsApp Wrapped",
     description:
       "A Wrapped-style year in review for your WhatsApp chats, rendered as shareable cards on your device.",
     type: "website",
@@ -38,8 +38,9 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-// Hard privacy guarantee in production: the browser itself blocks any outbound
-// request (connect-src 'none'). Omitted in dev so HMR websockets work.
+// Production privacy guarantee: the browser refuses fetch/XHR/WebSocket/EventSource/beacon
+// connections (connect-src 'none'). Navigations are not governed by connect-src; the policy
+// is omitted in dev so HMR websockets work.
 const PROD_CSP = [
   "default-src 'self'",
   "connect-src 'none'",

@@ -44,6 +44,8 @@ export interface Chat {
   /** Stable identity across exports of the same conversation (title + participants). */
   key: string;
   title: string;
+  /** True when the file carried no chat name (e.g. `_chat.txt`) and `title` is a fallback. */
+  titlePlaceholder: boolean;
   sourceName: string;
   platform: Platform;
   messages: Message[];
@@ -176,6 +178,8 @@ export interface WrappedReport {
   platform: Platform;
   year: number | "all";
   me: string | null;
+  /** True when the user chose Spectator: they sent no messages in this window. */
+  spectator?: boolean;
   isGroup: boolean;
   participants: ParticipantStats[];
   totals: Totals;

@@ -370,3 +370,67 @@ describe("analyzeChat — fastest and slowest repliers", () => {
     expect(report.connection.slowestReplier).toBeNull();
   });
 });
+
+describe("analyzeChat — what a saved report contains", () => {
+  const BODY = "this whole sentence should never be persisted in the library";
+  const chat = chatFrom(
+    [
+      "05/06/25, 9:00 AM - Me: good morning",
+      "05/06/25, 9:01 AM - Riya: good morning",
+      "05/06/25, 9:02 AM - Me: good morning",
+      `05/06/25, 9:03 AM - Riya: ${BODY}`,
+    ].join("\n"),
+  );
+  const report = analyzeChat(chat, { year: 2025, me: "Me" });
+
+  it("keeps the chat title, participant names and the expression lists", () => {
+    expect(report.title).toBe("Riya");
+    expect(report.participants.map((p) => p.name)).toEqual(["Me", "Riya"]);
+    expect(report.expression.topWords.length).toBeGreaterThan(0);
+    // Phrases are kept verbatim, which is why the privacy copy names them.
+    expect(report.expression.topPhrases).toContainEqual({ phrase: "good morning", count: 3 });
+  });
+
+  it("never keeps a whole message body", () => {
+    expect(JSON.stringify(report)).not.toContain(BODY);
+  });
+});
+
+describe("analyzeChat — spectator", () => {
+  const chat = chatFrom(
+    [
+      "05/06/25, 9:00 AM - Riya: morning",
+      "05/06/25, 9:01 AM - Riya: anyone there?",
+    ].join("\n"),
+  );
+  const report = analyzeChat(chat, { year: 2025, me: null, spectator: true });
+
+  it("records the spectator flag and no me name", () => {
+    expect(report.spectator).toBe(true);
+    expect(report.me).toBeNull();
+  });
+
+  it("counts every message as received and leaves reply stats empty", () => {
+    expect(report.totals.sent).toBe(0);
+    expect(report.totals.received).toBe(report.totals.messages);
+    expect(report.connection.myMedianReplyMs).toBeNull();
+    expect(report.participants.map((p) => p.name)).toEqual(["Riya"]);
+  });
+
+  it("gives the spectator archetype", () => {
+    expect(report.archetype.id).toBe("spectator");
+    expect(report.archetype.title).toBe("The Spectator");
+  });
+
+  it("ignores a guessed name when spectator is set", () => {
+    const forced = analyzeChat(chat, { year: 2025, me: "Riya", spectator: true });
+    expect(forced.me).toBeNull();
+    expect(forced.totals.sent).toBe(0);
+  });
+
+  it("leaves normal reports without a spectator flag", () => {
+    const normal = analyzeChat(chatFrom(ANDROID_MIXED), { year: 2025, me: "Me" });
+    expect(normal.spectator).toBeUndefined();
+    expect(normal.archetype.id).not.toBe("spectator");
+  });
+});

@@ -1,3 +1,4 @@
+import { SPECTATOR_LABEL } from "./analysis";
 import type { Archetype, WrappedReport } from "./types";
 import {
   formatDateKey,
@@ -158,6 +159,7 @@ const ARCHETYPE_SKIN: Record<string, SkinName> = {
   "link-curator": "ink",
   "group-chatterbox": "acid",
   "all-rounder": "solar",
+  spectator: "ink",
 };
 
 export function themeFor(id: string): SkinName {
@@ -185,6 +187,7 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
   const { totals, rhythms, expression, connection, media, archetype } = report;
   const base = themeFor(archetype.id);
   const yearLabel = report.year === "all" ? "All time" : String(report.year);
+  const spectator = report.spectator === true;
   const meStats = report.me
     ? (report.participants.find((p) => p.name === report.me) ?? null)
     : null;
@@ -206,7 +209,21 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
     skin: base,
   });
 
-  if (report.me) {
+  if (spectator) {
+    const otherLabel = report.isGroup ? "Everyone else" : (report.participants[0]?.name ?? "Them");
+    cards.push({
+      id: "balance",
+      kind: "split",
+      label: "The balance",
+      title: "You watched from the sidelines",
+      a: { label: SPECTATOR_LABEL, value: "0", share: 0 },
+      b: { label: otherLabel, value: formatNumber(totals.messages), share: 1 },
+      caption: `You didn’t send a message in this window — all ${formatNumber(
+        totals.messages,
+      )} came from ${otherLabel}.`,
+      skin: "solar",
+    });
+  } else if (report.me) {
     const otherLabel = report.isGroup
       ? "Everyone else"
       : (report.participants.find((p) => p.name !== report.me)?.name ?? "Them");
@@ -238,7 +255,7 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
     id: "rhythm",
     kind: "grid",
     label: "Rhythm",
-    title: "Your texting clock",
+    title: spectator ? "The chat’s texting clock" : "Your texting clock",
     grid: [
       { label: "Peak hour", value: rhythms.busiestHour ? formatHour(rhythms.busiestHour.hour) : "Not enough data" },
       { label: "After dark", value: formatPercent(rhythms.nightShare) },
@@ -290,9 +307,9 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
         highlight: rhythms.busiestMonth?.month === m,
       })),
       caption: rhythms.busiestMonth
-        ? `${formatMonth(rhythms.busiestMonth.month, "long")} was your loudest month, with ${formatNumber(
-            rhythms.busiestMonth.count,
-          )} messages.`
+        ? `${formatMonth(rhythms.busiestMonth.month, "long")} was ${
+            spectator ? "the" : "your"
+          } loudest month, with ${formatNumber(rhythms.busiestMonth.count)} messages.`
         : undefined,
       skin: "acid",
     });
@@ -313,10 +330,12 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
       id: "words",
       kind: "words",
       label: "Expression",
-      title: "Words you wore out",
+      title: spectator ? "Words the chat wore out" : "Words you wore out",
       words: storyWords,
       caption: storyPhrase
-        ? `And you said “${storyPhrase.phrase}” ${formatNumber(storyPhrase.count)} times.`
+        ? `And ${spectator ? "the chat" : "you"} said “${storyPhrase.phrase}” ${formatNumber(
+            storyPhrase.count,
+          )} times.`
         : undefined,
       skin: "ink",
     });
@@ -351,7 +370,7 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
       id: "media",
       kind: "bars",
       label: "Shared",
-      title: "What you sent each other",
+      title: spectator ? "What they shared" : "What you sent each other",
       items: all,
       caption: totals.links > 0 ? `${formatNumber(totals.links)} links made the rounds.` : undefined,
       skin: "bone",
@@ -374,17 +393,26 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
     });
   }
 
+  const replyTime =
+    connection.myMedianReplyMs !== null
+      ? {
+          label: "Your reply time",
+          value: formatDuration(connection.myMedianReplyMs),
+          hint: "median",
+        }
+      : {
+          label: "Your reply time",
+          value: spectator ? "None" : "Not enough data",
+          hint: spectator ? "no messages sent" : "no replies to measure",
+        };
+
   cards.push({
     id: "connection",
     kind: "grid",
     label: "Connection",
-    title: "How you show up",
+    title: spectator ? "How you watched" : "How you show up",
     grid: [
-      {
-        label: "Your reply time",
-        value: formatDuration(connection.myMedianReplyMs ?? connection.medianReplyMs),
-        hint: "median",
-      },
+      replyTime,
       {
         label: "Chats you started",
         value:
@@ -403,7 +431,9 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
     ],
     caption:
       rhythms.longestSilence && rhythms.longestSilence.days > 0
-        ? `Your longest quiet stretch was ${formatNumber(rhythms.longestSilence.days)} days in ${formatMonth(Number(rhythms.longestSilence.start.slice(5, 7)) - 1, "long")}. Not bad.`
+        ? `${spectator ? "The" : "Your"} longest quiet stretch was ${formatNumber(
+            rhythms.longestSilence.days,
+          )} days in ${formatMonth(Number(rhythms.longestSilence.start.slice(5, 7)) - 1, "long")}. Not bad.`
         : undefined,
     skin: "bone",
   });
@@ -417,7 +447,10 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
     caption: archetype.blurb,
     archetype,
     grid: [
-      { label: "Messages", value: formatNumber(totals.messages) },
+      {
+        label: spectator ? "Messages in chat" : "Messages",
+        value: formatNumber(totals.messages),
+      },
       { label: "Top emoji", value: expression.topEmojis[0]?.emoji ?? "None" },
       {
         label: "Peak hour",
@@ -431,14 +464,23 @@ export function buildStoryCards(report: WrappedReport): StoryCard[] {
     skin: base,
   });
 
+  const outroTitle =
+    yearLabel === "All time"
+      ? spectator
+        ? "That was the whole chat in one chat."
+        : "That was your whole chat in one chat."
+      : spectator
+        ? `That was ${yearLabel} in one chat.`
+        : `That was your ${yearLabel} in one chat.`;
+
   cards.push({
     id: "outro",
     kind: "outro",
     label: "Whatstat",
-    title: `That was your ${yearLabel === "All time" ? "whole chat" : yearLabel} in one chat.`,
+    title: outroTitle,
     subtitle:
-      "Everything above ran on your device. Nothing was uploaded and nothing was saved on a server.",
-    caption: "Export another chat and drop it in to unwrap more, and compare.",
+      "Everything above ran on your device. Your chat was never uploaded, and your Wrapped was saved only on this device.",
+    caption: "Export another chat and drop it in to make another Wrapped, and compare.",
     skin: "ink",
   });
 

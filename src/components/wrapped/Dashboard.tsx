@@ -6,6 +6,7 @@ import type { StoryPicks } from "@/core/types";
 import { MIN_REPLIER_REPLIES, MIN_REPLIER_SHARE } from "@/core/analysis";
 import { STORY_WORD_LIMIT, themeFor } from "@/core/story";
 import { mediaTotal } from "@/core/compare";
+import { STORED_FIELDS } from "@/lib/privacyCopy";
 import {
   formatDateKey,
   formatDuration,
@@ -98,7 +99,10 @@ export function Dashboard({
         <p className="text-sm font-bold">WhatsApp Wrapped {yearLabel}</p>
         <h1 className="mt-3">{r.title}</h1>
         <p className="mt-4 text-sm font-semibold">
-          You are {r.me ?? "not set"}. {r.participants.length}{" "}
+          {r.spectator
+            ? "You are reading as a spectator — no messages sent in this window."
+            : `You are ${r.me ?? "not set"}.`}{" "}
+          {r.participants.length}{" "}
           {r.participants.length === 1 ? "participant" : "participants"}.{" "}
           {formatRange(r.period.startTs, r.period.endTs)}.
         </p>
@@ -167,7 +171,7 @@ export function Dashboard({
           />
         </div>
 
-        {r.me ? (
+        {r.me || r.spectator ? (
           <div className="mt-8 border-t border-rule-strong pt-5">
             <h3>Who had the most to say?</h3>
             <div className="mt-3 max-w-2xl">
@@ -199,7 +203,7 @@ export function Dashboard({
         <h2 id="rhythm-heading">The year in rhythm</h2>
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <div className="sheet grain grain-plate p-5">
-            <h3>When you text, hour by hour</h3>
+            <h3>{r.spectator ? "When the chat texts, hour by hour" : "When you text, hour by hour"}</h3>
             <p className="mt-1 text-xs font-semibold text-muted">
               {r.rhythms.busiestHour
                 ? `Peak hour: ${formatHour(r.rhythms.busiestHour.hour)}, with ${formatNumber(
@@ -309,7 +313,7 @@ export function Dashboard({
         <h2 id="expression-heading">Words, phrases, emojis</h2>
         <div className="mt-6 grid gap-6 lg:grid-cols-[1.2fr_1fr_1fr]">
           <div className="border-t border-rule-strong pt-4">
-            <h3>Words you wore out</h3>
+            <h3>{r.spectator ? "Words the chat wore out" : "Words you wore out"}</h3>
             {allWords.length === 0 ? (
               <p className="mt-3 text-sm font-semibold text-muted">
                 Not enough text messages to rank words.
@@ -370,7 +374,7 @@ export function Dashboard({
           </div>
 
           <div className="border-t border-rule-strong pt-4">
-            <h3>Phrases you said a lot</h3>
+            <h3>{r.spectator ? "Phrases the chat said a lot" : "Phrases you said a lot"}</h3>
             {allPhrases.length === 0 ? (
               <p className="mt-3 text-sm font-semibold text-muted">
                 No repeated phrases crossed the threshold.
@@ -414,7 +418,11 @@ export function Dashboard({
 
       <section aria-labelledby="people-heading" className="mt-16">
         <h2 id="people-heading">
-          {r.participants.length > 2 ? "The group, person by person" : "The two of you"}
+          {r.participants.length > 2
+            ? "The group, person by person"
+            : r.participants.length === 2
+              ? "The two of you"
+              : "Who said what"}
         </h2>
         <div className="mt-6 border-t border-rule-strong">
           {r.participants.map((p) => {
@@ -458,6 +466,12 @@ export function Dashboard({
             );
           })}
         </div>
+        {r.spectator ? (
+          <p className="mt-4 text-sm font-semibold text-muted">
+            You’re reading as a spectator: no messages sent in this window, so the people above are
+            everyone who did.
+          </p>
+        ) : null}
         {r.connection.fastestReplier || r.connection.slowestReplier ? (
           <p className="mt-4 text-sm font-semibold text-muted">
             {r.connection.fastestReplier
@@ -488,7 +502,7 @@ export function Dashboard({
       <section aria-labelledby="media-heading" className="mt-16 grid gap-8 lg:grid-cols-2">
         <div>
           <h2 id="media-heading" className="!text-[1.75rem]">
-            What you shared
+            {r.spectator ? "What was shared" : "What you shared"}
           </h2>
           {mediaRows.length === 0 ? (
             <p className="mt-3 text-sm font-semibold text-muted">
@@ -505,8 +519,8 @@ export function Dashboard({
           <h3>Saved on this device</h3>
           <p className="mt-2 max-w-prose text-sm leading-relaxed font-semibold text-ink-2">
             This summary sits in your local library so it survives refreshes and powers
-            comparisons. It holds derived numbers and top words and emojis, never raw messages.
-            Saved {formatTimestamp(record.savedAt, { dateStyle: "medium", timeStyle: "short" })}.
+            comparisons. It holds the {STORED_FIELDS} — never whole messages. Saved{" "}
+            {formatTimestamp(record.savedAt, { dateStyle: "medium", timeStyle: "short" })}.
           </p>
           <div className="mt-4">
             <ConfirmButton

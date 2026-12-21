@@ -50,7 +50,13 @@ export function UploadZone({
       }`}
     >
       <div className="relative z-10">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-acid text-deep">
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+          aria-label="Choose chat files"
+          className="mx-auto flex h-16 w-16 cursor-pointer items-center justify-center rounded-2xl bg-acid text-deep transition duration-150 ease-out hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0 active:brightness-95 disabled:cursor-not-allowed disabled:opacity-55"
+        >
           <svg
             viewBox="0 0 24 24"
             className="h-8 w-8"
@@ -65,8 +71,8 @@ export function UploadZone({
               d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
             />
           </svg>
-        </div>
-        <h2 className="mt-5 !text-[1.75rem]">Drop your exported chat here</h2>
+        </button>
+        <h2 className="mx-auto mt-5 !text-[1.75rem]">Drop your exported chat here</h2>
         <p className="mx-auto mt-2 max-w-md text-sm font-semibold text-ink-2">
           One or more text files or ZIP files from WhatsApp’s Export chat. Drop several at once to
           compare.

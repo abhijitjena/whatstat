@@ -1,9 +1,10 @@
 import type { StoryPicks, WrappedReport } from "./types";
 
 /**
- * On-device library store. Only Wrapped Reports (derived numbers) are ever
- * written here — never raw messages or chat files. IndexedDB is used because
- * it is local, origin-scoped, and never synced by this app.
+ * On-device library store. Only Wrapped Reports are written here — never whole
+ * messages or chat files. A Report still carries chat-derived text: the chat
+ * title, participant names, and the top words, phrases and emojis. IndexedDB is
+ * used because it is local, origin-scoped, and never synced by this app.
  */
 
 const DB_NAME = "whatstat";

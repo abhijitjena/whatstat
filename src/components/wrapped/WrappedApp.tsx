@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Chat, StoryPicks } from "@/core/types";
 import { ingestFiles, defaultYear } from "@/lib/read-files";
 import { analyzeChat, guessMe } from "@/core/analysis";
+import { renameChat } from "@/core/ingest";
 import {
   clearAllReports,
   deleteReport,
@@ -29,8 +30,15 @@ type Mode = "home" | "review" | "report" | "library" | "compare";
 interface PendingChat {
   chat: Chat;
   me: string | null;
+  /** True when the user picked Spectator: no messages sent in the chat. */
+  spectator: boolean;
+  /** Editable chat name; only surfaced when the export carried no name (e.g. _chat.txt). */
+  title: string;
   year: number | "all";
 }
+
+/** Select value for the spectator option in the "You are" picker. */
+const SPECTATOR_OPTION = "__spectator__";
 
 type Processing = "idle" | "reading" | "analyzing";
 
@@ -87,11 +95,16 @@ export function WrappedApp() {
         );
         return;
       }
-      const items: PendingChat[] = chats.map((chat) => ({
-        chat,
-        me: guessMe(chat, chat.title),
-        year: defaultYear(chat),
-      }));
+      const items: PendingChat[] = chats.map((chat) => {
+        const me = guessMe(chat, chat.title);
+        return {
+          chat,
+          me,
+          spectator: me === null,
+          title: chat.titlePlaceholder ? "" : chat.title,
+          year: defaultYear(chat),
+        };
+      });
       setPending(items);
       setMode("review");
     } catch {
@@ -101,11 +114,14 @@ export function WrappedApp() {
     }
   }, []);
 
-  const updatePending = (index: number, patch: Partial<Pick<PendingChat, "me" | "year">>) => {
+  const updatePending = (
+    index: number,
+    patch: Partial<Pick<PendingChat, "me" | "title" | "year" | "spectator">>,
+  ) => {
     setPending((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
 
-  const unwrapPending = async () => {
+  const makeWrapped = async () => {
     if (pending.length === 0 || processing !== "idle") return;
     setError(null);
     setInfo(null);
@@ -114,7 +130,12 @@ export function WrappedApp() {
     try {
       const saved: SavedReport[] = [];
       for (const item of pending) {
-        const report = analyzeChat(item.chat, { year: item.year, me: item.me });
+        const chat = item.title.trim() ? renameChat(item.chat, item.title) : item.chat;
+        const report = analyzeChat(chat, {
+          year: item.year,
+          me: item.me,
+          spectator: item.spectator,
+        });
         const entry = (await saveReport(report)) ?? {
           id: reportId(report),
           savedAt: Date.now(),
@@ -274,7 +295,7 @@ export function WrappedApp() {
                 setPending([]);
                 setMode("home");
               }}
-              onUnwrap={() => void unwrapPending()}
+              onMakeWrapped={() => void makeWrapped()}
             />
           ) : (
             <HomeView
@@ -317,7 +338,7 @@ function HomeView({
         <AfterglowField className="opacity-60" />
         <div className="relative z-10">
           <p className="text-sm font-semibold text-acid">WhatsApp Wrapped, on your device</p>
-          <h1 className="mt-3">Unwrap a chat.</h1>
+          <h1 className="mt-3">Make your Wrapped.</h1>
           <p className="mt-4 max-w-xl text-base font-semibold text-ink-2">
             Drop an exported chat. It becomes shareable year-in-review cards, all on your device.
           </p>
@@ -410,14 +431,17 @@ function ReviewPanel({
   onUpdate,
   onRemove,
   onCancel,
-  onUnwrap,
+  onMakeWrapped,
 }: {
   pending: PendingChat[];
   processing: Processing;
-  onUpdate: (index: number, patch: Partial<Pick<PendingChat, "me" | "year">>) => void;
+  onUpdate: (
+    index: number,
+    patch: Partial<Pick<PendingChat, "me" | "title" | "year" | "spectator">>,
+  ) => void;
   onRemove: (index: number) => void;
   onCancel: () => void;
-  onUnwrap: () => void;
+  onMakeWrapped: () => void;
 }) {
   if (pending.length === 0) return null;
 
@@ -427,8 +451,8 @@ function ReviewPanel({
         <h1 id="review-heading">Check who you are, and the year.</h1>
         <p className="mt-4 max-w-2xl text-base font-semibold text-ink-2">
           Each file becomes one chat card. We guessed your name and the most recent year in the
-          chat.
-          Change anything that looks off.
+          chat. Change anything that looks off — and if a file arrived as _chat.txt, give the chat a
+          name.
         </p>
       </header>
 
@@ -436,12 +460,20 @@ function ReviewPanel({
         {pending.map((item, i) => {
           const chat = item.chat;
           const meId = `me-select-${i}`;
+          const titleId = `title-input-${i}`;
           const yearId = `year-select-${i}`;
+          const otherParticipant =
+            chat.participants.length === 2 && item.me !== null
+              ? (chat.participants.find((p) => p !== item.me) ?? null)
+              : chat.participants.length === 1
+                ? chat.participants[0]
+                : null;
+          const titleHint = otherParticipant ? `e.g. ${otherParticipant}` : "e.g. The Crew";
           return (
             <li key={`${chat.key}-${i}`} className="border-t border-rule-strong pt-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="!text-[1.9rem] break-words">{chat.title}</h2>
+                  <h2 className="!text-[1.9rem] break-words">{item.title.trim() || chat.title}</h2>
                   <p className="mt-2 text-sm font-semibold text-muted">
                     {chat.platform === "ios" ? "iPhone export" : "Android or Web export"}.{" "}
                     {formatNumber(chat.messages.filter((m) => m.kind !== "system").length)}{" "}
@@ -475,6 +507,29 @@ function ReviewPanel({
               ) : null}
 
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                {chat.titlePlaceholder ? (
+                  <div className="sm:col-span-2">
+                    <label htmlFor={titleId} className="label">
+                      Chat name
+                    </label>
+                    <input
+                      id={titleId}
+                      name={titleId}
+                      type="text"
+                      value={item.title}
+                      maxLength={80}
+                      autoComplete="off"
+                      placeholder={titleHint}
+                      onChange={(e) => onUpdate(i, { title: e.target.value })}
+                      className="field-ui mt-1.5"
+                    />
+                    <p className="mt-2 text-xs font-semibold text-muted">
+                      WhatsApp’s _chat.txt doesn’t carry the chat’s name, so this one arrives
+                      unnamed. Whatever you type is the title on your cards, in your library and in
+                      comparisons; leave it blank to keep “{chat.title}”.
+                    </p>
+                  </div>
+                ) : null}
                 <div>
                   <label htmlFor={meId} className="label">
                     You are
@@ -482,9 +537,15 @@ function ReviewPanel({
                   <select
                     id={meId}
                     name={meId}
-                    disabled={chat.participants.length === 0}
-                    value={item.me ?? ""}
-                    onChange={(e) => onUpdate(i, { me: e.target.value || null })}
+                    value={item.spectator ? SPECTATOR_OPTION : (item.me ?? "")}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === SPECTATOR_OPTION) {
+                        onUpdate(i, { me: null, spectator: true });
+                      } else {
+                        onUpdate(i, { me: value || null, spectator: false });
+                      }
+                    }}
                     className="field-ui mt-1.5"
                   >
                     {chat.participants.length === 0 ? (
@@ -495,15 +556,17 @@ function ReviewPanel({
                         {p}
                       </option>
                     ))}
+                    <option value={SPECTATOR_OPTION}>Spectator — I never sent a message</option>
                   </select>
                   <p className="mt-2 text-xs font-semibold text-muted">
-                    Used for sent and received counts, and your reply stats.
+                    Used for sent and received counts, and your reply stats. Pick Spectator if you
+                    never sent a message.
                   </p>
                 </div>
 
                 <div>
                   <label htmlFor={yearId} className="label">
-                    Year to wrap
+                    Year for the Wrapped
                   </label>
                   <select
                     id={yearId}
@@ -537,12 +600,14 @@ function ReviewPanel({
         <button
           type="button"
           disabled={processing !== "idle"}
-          onClick={onUnwrap}
+          onClick={onMakeWrapped}
           className="btn btn-primary"
         >
           {processing === "analyzing"
             ? "Computing on this device…"
-            : `Unwrap and save ${pending.length === 1 ? "my Wrapped" : `${pending.length} summaries`}`}
+            : pending.length === 1
+              ? "Make and save my Wrapped"
+              : `Make and save ${pending.length} summaries`}
         </button>
         <button type="button" onClick={onCancel} className="btn btn-ghost">
           Cancel

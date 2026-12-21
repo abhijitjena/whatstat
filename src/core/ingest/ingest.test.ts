@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { MAX_CHAT_TEXT_BYTES, MAX_ZIP_BYTES, ingest, ingestOne } from "./index";
+import { MAX_CHAT_TEXT_BYTES, MAX_ZIP_BYTES, ingest, ingestOne, renameChat } from "./index";
 import {
   ANDROID_12H_NNBSP,
   ANDROID_MIXED,
@@ -272,5 +272,47 @@ describe("ingest — resource limits", () => {
     const zip = zipWithChat({ "IMG-20250112-WA0001.jpg": "not actually an image" });
     const result = ingestOne({ name: "media-only.zip", bytes: zip });
     expect(result.warnings.map((w) => w.code)).toEqual(["no-chat-text"]);
+  });
+});
+
+describe("ingest — chat titles", () => {
+  it("treats _chat.txt and chat.txt as unnamed and flags the placeholder title", () => {
+    for (const name of ["_chat.txt", "chat.txt", "WhatsApp Chat.txt"]) {
+      const chat = ingestOne(fileOf(name, ANDROID_MIXED)).chats[0];
+      expect(chat.titlePlaceholder).toBe(true);
+    }
+    expect(ingestOne(fileOf("_chat.txt", ANDROID_MIXED)).chats[0].title).toBe("chat");
+    expect(ingestOne(fileOf("WhatsApp Chat.txt", ANDROID_MIXED)).chats[0].title).toBe(
+      "WhatsApp Chat",
+    );
+  });
+
+  it("does not flag a title that came from a real chat name", () => {
+    const named = ingestOne(fileOf("WhatsApp Chat with Riya.txt", ANDROID_MIXED)).chats[0];
+    expect(named.title).toBe("Riya");
+    expect(named.titlePlaceholder).toBe(false);
+
+    const fromZip = ingestOne({
+      name: "WhatsApp Chat with Riya.zip",
+      bytes: zipWithChat({ "_chat.txt": ANDROID_MIXED }),
+    }).chats[0];
+    expect(fromZip.title).toBe("Riya");
+    expect(fromZip.titlePlaceholder).toBe(false);
+  });
+
+  it("renames an unnamed chat and recomputes its key so it groups with named exports", () => {
+    const unnamed = ingestOne(fileOf("_chat.txt", ANDROID_MIXED)).chats[0];
+    const named = ingestOne(fileOf("WhatsApp Chat with Riya.txt", ANDROID_MIXED)).chats[0];
+
+    const renamed = renameChat(unnamed, "  Riya  ");
+    expect(renamed.title).toBe("Riya");
+    expect(renamed.titlePlaceholder).toBe(false);
+    expect(renamed.key).toBe(named.key);
+    expect(renamed.key).not.toBe(unnamed.key);
+  });
+
+  it("leaves a chat unchanged when the new name is blank", () => {
+    const unnamed = ingestOne(fileOf("_chat.txt", ANDROID_MIXED)).chats[0];
+    expect(renameChat(unnamed, "   ")).toBe(unnamed);
   });
 });

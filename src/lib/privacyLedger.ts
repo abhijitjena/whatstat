@@ -1,7 +1,10 @@
 /**
- * Privacy Ledger — a live, honest counter of any network request attempted
- * after page load. The production CSP (`connect-src 'none'`) makes such
- * requests impossible; this counter and the CSP back each other up.
+ * Privacy Ledger — a live counter of the outbound connection attempts the page
+ * makes after load, across fetch, XHR, sendBeacon, WebSocket and EventSource.
+ * The production CSP (`connect-src 'none'`) makes those same APIs fail; the
+ * counter observes them and the CSP enforces them. It is not a network sniffer:
+ * page-load assets, navigations, images, injected elements and form posts are
+ * outside its scope.
  *
  * Must be installed as early as possible on the client.
  */

@@ -16,6 +16,8 @@ import { pickArchetype } from "./archetypes";
 export interface AnalyzeOptions {
   year: number | "all";
   me: string | null;
+  /** When true, `me` is ignored and the report is built as a spectator. */
+  spectator?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -25,6 +27,10 @@ const MAX_REPLY_WINDOW = 6 * 3_600_000;
 /** Ranked "fastest / slowest replier" needs some substance: this share of messages and this many replies. */
 export const MIN_REPLIER_SHARE = 0.05;
 export const MIN_REPLIER_REPLIES = 3;
+/** How many entries each Expression list in a Wrapped Report keeps. Mirrored in the privacy copy. */
+export const TOP_WORD_LIMIT = 50;
+export const TOP_PHRASE_LIMIT = 50;
+export const TOP_EMOJI_LIMIT = 12;
 
 /* ------------------------------------------------------------------ */
 /* Text helpers                                                        */
@@ -287,8 +293,13 @@ const emptyMedia = (): MediaBreakdown => ({
   poll: 0,
 });
 
+/** Display label for the identity chosen when the exporter never sent a message. */
+export const SPECTATOR_LABEL = "Spectator";
+
 export function analyzeChat(chat: Chat, options: AnalyzeOptions): WrappedReport {
-  const { year, me } = options;
+  const { year } = options;
+  const spectator = options.spectator === true;
+  const me = spectator ? null : options.me;
   const inWindow = (ts: number) => year === "all" || new Date(ts).getFullYear() === year;
 
   const windowed = chat.messages.filter((m) => inWindow(m.timestamp));
@@ -578,9 +589,12 @@ export function analyzeChat(chat: Chat, options: AnalyzeOptions): WrappedReport 
   }
 
   const expression: Expression = {
-    topWords: topFromMap(wordCounts, 50).map(({ key, count }) => ({ word: key, count })),
-    topEmojis: topFromMap(emojiCounts, 12).map(({ key, count }) => ({ emoji: key, count })),
-    topPhrases: topFromMap(mergedPhrases, 50)
+    topWords: topFromMap(wordCounts, TOP_WORD_LIMIT).map(({ key, count }) => ({ word: key, count })),
+    topEmojis: topFromMap(emojiCounts, TOP_EMOJI_LIMIT).map(({ key, count }) => ({
+      emoji: key,
+      count,
+    })),
+    topPhrases: topFromMap(mergedPhrases, TOP_PHRASE_LIMIT)
       .filter(({ count }) => count >= 2)
       .map(({ key, count }) => ({ phrase: key, count })),
   };
@@ -662,6 +676,7 @@ export function analyzeChat(chat: Chat, options: AnalyzeOptions): WrappedReport 
     media: mediaTotals,
     messages: messageCount,
     isGroup: chat.isGroup,
+    isSpectator: spectator,
     topParticipantShare,
     emojiRate,
     mediaRate: (kind) => (messageCount > 0 ? mediaTotals[kind] / messageCount : 0),
@@ -678,6 +693,7 @@ export function analyzeChat(chat: Chat, options: AnalyzeOptions): WrappedReport 
     platform: chat.platform,
     year,
     me,
+    ...(spectator ? { spectator: true } : {}),
     isGroup: chat.isGroup,
     participants: participantStats,
     totals,

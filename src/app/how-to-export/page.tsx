@@ -20,7 +20,7 @@ const GUIDES: PlatformGuide[] = [
     steps: [
       {
         title: "Open the chat",
-        detail: "Open the individual or group conversation you want to wrap.",
+        detail: "Open the individual or group conversation you want to turn into a Wrapped.",
       },
       {
         title: "Tap the three-dot menu, then More, then Export chat",

@@ -15,6 +15,7 @@ interface Signals {
   media: MediaBreakdown;
   messages: number;
   isGroup: boolean;
+  isSpectator: boolean;
   topParticipantShare: number;
   emojiRate: number;
   mediaRate: (kind: keyof MediaBreakdown) => number;
@@ -95,6 +96,12 @@ const COPY: Record<string, Omit<Archetype, "id">> = {
     tagline: "A little bit of everything",
     blurb: "Texts, emojis, replies, memes. You bring the whole conversation toolkit.",
   },
+  spectator: {
+    title: "The Spectator",
+    tagline: "Here for the plot",
+    blurb:
+      "You didn’t send a message in this window, but you never missed a beat. Every good story needs an audience.",
+  },
 };
 
 export function pickArchetype(s: Signals): Archetype {
@@ -102,6 +109,11 @@ export function pickArchetype(s: Signals): Archetype {
   const push = (id: string, score: number) => {
     if (score > 0 && COPY[id]) candidates.push({ id, ...COPY[id], score });
   };
+
+  // Someone who never sent a message is a spectator regardless of the chat's own numbers.
+  if (s.isSpectator) {
+    return { id: "spectator", ...COPY.spectator };
+  }
 
   const c = s.connection;
   const r = s.rhythms;

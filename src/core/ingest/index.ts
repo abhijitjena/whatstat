@@ -356,7 +356,7 @@ function parseChatText(
     ),
   ];
 
-  const title = deriveTitle(sourceName, titleFromZip);
+  const { title, placeholder: titlePlaceholder } = deriveTitle(sourceName, titleFromZip);
   const years = [
     ...new Set(messages.map((m) => new Date(m.timestamp).getFullYear())),
   ].sort((a, b) => a - b);
@@ -364,6 +364,7 @@ function parseChatText(
   const chat: Chat = {
     key: chatKey(title, participants),
     title,
+    titlePlaceholder,
     sourceName,
     platform: hits[0].platform,
     messages,
@@ -471,7 +472,16 @@ function extractLinks(text: string): string[] {
   return found.map((l) => l.replace(/[).,;:!?]+$/, ""));
 }
 
-function deriveTitle(sourceName: string, titleFromZip: string | null): string {
+interface DerivedTitle {
+  title: string;
+  /** True when the file carried no chat name (e.g. `_chat.txt`) and `title` is a fallback. */
+  placeholder: boolean;
+}
+
+/** Titles that are really "the file had no name": `_chat.txt`, `chat.txt`, `WhatsApp Chat.txt`. */
+const PLACEHOLDER_TITLE = /^(?:whatsapp\s+)?chat$/i;
+
+function deriveTitle(sourceName: string, titleFromZip: string | null): DerivedTitle {
   const baseOf = (n: string) =>
     n
       .split(/[\\/]/)
@@ -488,7 +498,8 @@ function deriveTitle(sourceName: string, titleFromZip: string | null): string {
     .replace(/_/g, " ")
     .trim();
 
-  return cleaned || base || "WhatsApp chat";
+  const title = cleaned || base || "WhatsApp chat";
+  return { title, placeholder: PLACEHOLDER_TITLE.test(title) };
 }
 
 function hashString(s: string): string {
@@ -509,4 +520,20 @@ function chatKey(title: string, participants: string[]): string {
     .replace(/^-|-$/g, "")
     .slice(0, 32);
   return `${slug || "chat"}-${hashString([title, ...participants.slice().sort()].join("|"))}`;
+}
+
+/**
+ * Retitles a Chat — used when the export arrived as `_chat.txt` and the user names
+ * it in the review step. The key is recomputed from the new title so the report
+ * groups with, and compares against, exports that carried the same name.
+ */
+export function renameChat(chat: Chat, title: string): Chat {
+  const next = title.trim();
+  if (!next) return chat;
+  return {
+    ...chat,
+    title: next,
+    titlePlaceholder: false,
+    key: chatKey(next, chat.participants),
+  };
 }

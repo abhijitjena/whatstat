@@ -8,6 +8,7 @@ function chatWithYears(years: number[]): Chat {
   return {
     key: "k",
     title: "Riya",
+    titlePlaceholder: false,
     sourceName: "WhatsApp Chat with Riya.txt",
     platform: "android",
     messages: [],

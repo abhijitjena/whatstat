@@ -5,6 +5,7 @@ import { groupByChat } from "@/core/compare";
 import { formatNumber, formatTimestamp } from "@/core/format";
 import { ConfirmButton } from "./ConfirmButton";
 import { Reveal } from "@/components/motion/Reveal";
+import { STORED_FIELDS } from "@/lib/privacyCopy";
 
 export function LibraryView({
   records,
@@ -31,8 +32,8 @@ export function LibraryView({
         <div>
           <h1>Saved on this device</h1>
           <p className="mt-3 max-w-xl text-base font-semibold text-ink-2">
-            Summaries only: counts, timings, top words and emojis, and the archetype. Raw messages
-            were discarded and never uploaded. Delete one entry or reset everything any time.
+            Summaries only: {STORED_FIELDS}. Raw messages were discarded and never uploaded. Delete
+            one entry or reset everything any time.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -105,7 +106,11 @@ export function LibraryView({
                           {formatNumber(rec.report.totals.activeDays)} active days.{" "}
                           {rec.report.participants.length}{" "}
                           {rec.report.participants.length === 1 ? "person" : "people"}.
-                          {rec.report.me ? ` You are ${rec.report.me}.` : ""}
+                          {rec.report.spectator
+                            ? " You were a spectator."
+                            : rec.report.me
+                              ? ` You are ${rec.report.me}.`
+                              : ""}
                         </p>
                         <p className="mt-0.5 text-xs font-semibold text-muted">
                           {rec.report.archetype.title}

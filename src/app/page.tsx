@@ -1,6 +1,7 @@
 import { PrivacyLedger } from "@/components/PrivacyLedger";
 import { AfterglowField } from "@/components/AfterglowField";
 import { Reveal } from "@/components/motion/Reveal";
+import { STORED_FIELDS } from "@/lib/privacyCopy";
 
 export default function HomePage() {
   return (
@@ -17,7 +18,7 @@ export default function HomePage() {
             </Reveal>
             <Reveal delay={0.06}>
               <h1 className="hero-title mt-4">
-                Your year, <span className="grad-text">unwrapped.</span>
+                Your year, <span className="grad-text">Wrapped.</span>
               </h1>
             </Reveal>
             <Reveal delay={0.12}>
@@ -78,7 +79,7 @@ export default function HomePage() {
       <section aria-labelledby="steps-heading" className="border-b border-rule bg-bg-2">
         <div className="wrap py-16 sm:py-20">
           <Reveal>
-            <h2 id="steps-heading">Export, drop, unwrap.</h2>
+            <h2 id="steps-heading">Export, drop, Wrapped.</h2>
           </Reveal>
           <div className="relative mt-10">
             <hr className="rule-dashed absolute inset-x-0 top-1/2 hidden md:block" />
@@ -200,9 +201,10 @@ export default function HomePage() {
         <AfterglowField className="opacity-60" />
         <div className="wrap relative z-10 grid gap-8 py-16 sm:py-20 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
           <div>
-            <h2 id="privacy-heading">Nothing leaves this tab.</h2>
+            <h2 id="privacy-heading">Your chat never leaves this tab.</h2>
             <p className="mt-4 max-w-xl text-base leading-relaxed font-semibold text-ink-2">
-              The site is static and the browser blocks every outbound request. Your chat is parsed
+              The site is static, and a Content-Security-Policy with connect-src set to none makes
+              your browser refuse fetch, XHR, WebSocket and beacon requests. Your chat is parsed
               here and your summaries stay in this browser.
             </p>
             <a href="/privacy" className="link mt-5 inline-block text-sm text-acid">
@@ -237,7 +239,7 @@ export default function HomePage() {
               ],
               [
                 "What is saved on my device?",
-                "One summary per chat and year in IndexedDB: counts, timings, top words and emojis, and the archetype. Raw messages are not stored. Delete entries or reset everything in the library.",
+                `One summary per chat and year in IndexedDB: ${STORED_FIELDS}. Raw messages are not stored. Delete entries or reset everything in the library.`,
               ],
               [
                 "How do comparisons work?",
@@ -269,7 +271,7 @@ export default function HomePage() {
         className="plate plate-acid grain grain-plate rounded-none"
       >
         <div className="wrap relative z-10 flex flex-col items-start gap-6 py-16 sm:py-20">
-          <h2 id="close-heading">Wrap your year.</h2>
+          <h2 id="close-heading">Make your Wrapped.</h2>
           <p className="max-w-lg text-lg leading-snug font-semibold">
             Export a chat, drop it in, share the cards.
           </p>
