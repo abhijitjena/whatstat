@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { SavedReport } from "@/core/storage";
 import { buildStoryCards } from "@/core/story";
 import { renderShareCard, SHARE_SIZES, type ShareFormat } from "@/core/share/render";
+import { shareCardFileName } from "@/core/share/filename";
 import { shareOrDownload } from "@/lib/share-client";
 import { AfterglowField } from "@/components/AfterglowField";
 import { StoryCardView } from "./StoryCardView";
@@ -83,7 +84,12 @@ export function StoryDeck({
     setToast(null);
     try {
       const blob = await renderShareCard({ card, format });
-      const filename = `whatstat-${card.id}-${SHARE_SIZES[format].file}.png`;
+      const filename = shareCardFileName({
+        title: report.title,
+        year: report.year,
+        card: card.id,
+        format: SHARE_SIZES[format].file,
+      });
       const result = await shareOrDownload(blob, filename, `My WhatsApp Wrapped: ${report.title}`);
       setToast(result === "cancelled" ? null : result === "shared" ? "Shared." : "Image downloaded.");
     } catch (err) {

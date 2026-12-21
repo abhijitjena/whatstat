@@ -1,5 +1,15 @@
 import type { StoryCard } from "../story";
 import { SHARE_PALETTE, skinOf, type Skin } from "../story";
+import {
+  BODY_CAP_RATIO,
+  DISPLAY_DESCENDER_RATIO,
+  GRID_VALUE_MAX_SIZE,
+  GRID_VALUE_MIN_SIZE,
+  layoutGrid,
+  type GridLayout,
+} from "./grid";
+import { labelledIndices, labelsFit } from "./barlabels";
+import { shareCardFileName } from "./filename";
 
 export type ShareFormat = "story" | "square" | "poster";
 
@@ -212,7 +222,7 @@ function fitSingleLine(
   return minSize;
 }
 
-interface Geometry {
+export interface Geometry {
   w: number;
   h: number;
   x: number;
@@ -227,7 +237,7 @@ interface Geometry {
   contentLeft: number;
 }
 
-function geometryFor(format: ShareFormat): Geometry {
+export function geometryFor(format: ShareFormat): Geometry {
   const { w, h } = SHARE_SIZES[format];
   const pad = format === "story" ? 52 : 44;
   const inner = format === "story" ? 56 : 48;
@@ -383,21 +393,42 @@ function drawCardFoot(ctx: CanvasRenderingContext2D, G: Geometry, ink: string) {
   ctx.fillText("Whatstat", G.contentRight, G.footerY);
 }
 
+interface CaptionMetrics {
+  fit: Fit;
+  lineH: number;
+  /** Y of the caption's first baseline (the last line sits at G.footerY - 56). */
+  firstBaseline: number;
+  /** Approximate top of the caption's glyphs. */
+  top: number;
+}
+
+function captionMetrics(
+  ctx: CanvasRenderingContext2D,
+  G: Geometry,
+  caption: string | undefined,
+): CaptionMetrics | null {
+  if (!caption) return null;
+  const width = G.contentRight - G.contentLeft;
+  const fit = fitLines(ctx, caption, width, 3, 31, 23, 600, "body");
+  const lineH = Math.round(fit.size * 1.32);
+  const total = fit.lines.length * lineH;
+  const firstBaseline = G.footerY - 56 - total + lineH;
+  const top = firstBaseline - Math.round(fit.size * 0.95);
+  return { fit, lineH, firstBaseline, top };
+}
+
 function drawCaption(
   ctx: CanvasRenderingContext2D,
   G: Geometry,
   caption: string | undefined,
   ink: string,
 ) {
-  if (!caption) return;
-  const width = G.contentRight - G.contentLeft;
-  const fit = fitLines(ctx, caption, width, 3, 31, 23, 600, "body");
-  setBody(ctx, 600, fit.size);
+  const metrics = captionMetrics(ctx, G, caption);
+  if (!metrics) return;
+  setBody(ctx, 600, metrics.fit.size);
   ctx.fillStyle = ink;
   ctx.textAlign = "left";
-  const lineH = Math.round(fit.size * 1.32);
-  const total = fit.lines.length * lineH;
-  drawLines(ctx, fit.lines, G.contentLeft, G.footerY - 56 - total + lineH, lineH);
+  drawLines(ctx, metrics.fit.lines, G.contentLeft, metrics.firstBaseline, metrics.lineH);
 }
 
 function drawCoverOrStat(
@@ -421,12 +452,17 @@ function drawCoverOrStat(
   );
   ctx.fillText(bigText, G.contentLeft, bigY);
 
-  let cursor = bigY + 62;
+  // Leave room for the headline's descenders (e.g. the comma in "1,955") plus a
+  // gap that scales with the figure, so the unit never tucks under the number.
+  const unitSize = 44;
+  const unitGap = Math.max(28, Math.round(bigSize * 0.12));
+  let cursor = bigY + Math.round(bigSize * DISPLAY_DESCENDER_RATIO) + unitGap;
   if (card.unit) {
-    setBody(ctx, 700, 44);
+    const unitBaseline = cursor + Math.round(unitSize * BODY_CAP_RATIO);
+    setBody(ctx, 700, unitSize);
     ctx.fillStyle = skin.ink;
-    ctx.fillText(card.unit, G.contentLeft, cursor);
-    cursor += 74;
+    ctx.fillText(card.unit, G.contentLeft, unitBaseline);
+    cursor = unitBaseline + 74;
   }
   if (card.subtitle) {
     const fit = fitLines(ctx, card.subtitle, width, 2, 32, 24, 600, "body");
@@ -480,60 +516,177 @@ function drawSplit(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCard, 
   drawCaption(ctx, G, card.caption, skin.ink);
 }
 
+/** Rules mirror the DOM grid's `border-current/25` and sit on cell boundaries. */
+const GRID_RULE_ALPHA = 0.25;
+const GRID_RULE_WIDTH = 2;
+const GRID_LABEL_SIZE = 27;
+const GRID_HINT_SIZE = 25;
+const GRID_CAPTION_GAP = 36;
+
+function drawGridRules(ctx: CanvasRenderingContext2D, layout: GridLayout, ink: string) {
+  ctx.save();
+  ctx.strokeStyle = rgba(ink, GRID_RULE_ALPHA);
+  ctx.lineWidth = GRID_RULE_WIDTH;
+  for (const y of layout.rules) {
+    ctx.beginPath();
+    ctx.moveTo(layout.contentLeft, y);
+    ctx.lineTo(layout.contentRight, y);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(layout.verticalX, layout.verticalTop);
+  ctx.lineTo(layout.verticalX, layout.verticalBottom);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draws one grid cell's text: label at the top of the cell, value and optional
+ * hint bottom-aligned. The value is sized against both the column width and the
+ * free cell height so it never touches the label or a rule.
+ */
+function drawGridCell(
+  ctx: CanvasRenderingContext2D,
+  layout: GridLayout,
+  row: number,
+  col: number,
+  item: { label: string; value: string; hint?: string },
+  ink: string,
+  labelSize: number,
+  hintSize: number,
+  maxValueSize: number,
+) {
+  const x = layout.columnX(col);
+  const text = { labelSize, hintSize, hasHint: Boolean(item.hint), maxValueSize };
+
+  setBody(ctx, 700, labelSize);
+  ctx.fillStyle = ink;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(item.label, x, layout.labelBaseline(row, labelSize));
+
+  const heightMax = layout.valueMaxSize(row, text);
+  const startSize = Math.max(GRID_VALUE_MIN_SIZE, Math.min(maxValueSize, heightMax));
+  const size = fitSingleLine(ctx, item.value, layout.textWidth, startSize, GRID_VALUE_MIN_SIZE, 400, "display");
+  setDisplay(ctx, size);
+  ctx.fillStyle = ink;
+  ctx.fillText(item.value, x, layout.valueBaseline(row, size, text));
+
+  if (item.hint) {
+    setBody(ctx, 700, hintSize);
+    ctx.fillStyle = ink;
+    ctx.fillText(item.hint, x, layout.hintBaseline(row));
+  }
+}
+
 function drawGrid(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCard, skin: Ink) {
   const grid = card.grid;
   if (!grid || grid.length === 0) return;
   const headEnd = drawCardHead(ctx, G, card, skin.ink, 70);
-  const width = G.contentRight - G.contentLeft;
   const rows = Math.ceil(grid.length / 2);
-  const top = headEnd + 70;
-  const bottom = G.footerY - (card.caption ? 150 : 70);
-  const rowH = Math.min(G.h > 1400 ? 300 : 230, (bottom - top) / rows);
-  const colW = width / 2;
-  const cellPad = 26;
+  const caption = captionMetrics(ctx, G, card.caption);
+  const bottom = caption ? caption.top - GRID_CAPTION_GAP : G.footerY - 70;
+  const layout = layoutGrid({
+    contentLeft: G.contentLeft,
+    contentRight: G.contentRight,
+    top: headEnd + 70,
+    bottom,
+    rows,
+  });
 
-  ctx.strokeStyle = skin.ink;
-  ctx.lineWidth = 3;
-  for (let r = 1; r < rows; r++) {
-    ctx.beginPath();
-    ctx.moveTo(G.contentLeft, top + r * rowH - 24);
-    ctx.lineTo(G.contentRight, top + r * rowH - 24);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(G.contentLeft + colW, top - 22);
-  ctx.lineTo(G.contentLeft + colW, top + rowH * rows - 20);
-  ctx.stroke();
+  drawGridRules(ctx, layout, skin.ink);
+
+  // Every cell shares one value size, like the DOM grid; the tightest row (a
+  // cell with a hint in a short band) sets the ceiling for the whole card.
+  const sharedMaxSize = grid.reduce((min, item, i) => {
+    const maxSize = layout.valueMaxSize(Math.floor(i / 2), {
+      labelSize: GRID_LABEL_SIZE,
+      hintSize: GRID_HINT_SIZE,
+      hasHint: Boolean(item.hint),
+      maxValueSize: GRID_VALUE_MAX_SIZE,
+    });
+    return Math.min(min, maxSize);
+  }, GRID_VALUE_MAX_SIZE);
 
   grid.forEach((item, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const x = G.contentLeft + col * colW + (col === 0 ? 0 : cellPad);
-    const y = top + row * rowH;
-    setBody(ctx, 700, 27);
-    ctx.fillStyle = skin.ink;
-    ctx.textAlign = "left";
-    ctx.fillText(item.label, x, y + 40);
-    const availH = rowH - 96;
-    const size = fitSingleLine(
+    drawGridCell(
       ctx,
-      item.value,
-      colW - cellPad * 2,
-      Math.max(34, Math.min(78, availH * 0.55)),
-      28,
-      400,
-      "display",
+      layout,
+      Math.floor(i / 2),
+      i % 2,
+      item,
+      skin.ink,
+      GRID_LABEL_SIZE,
+      GRID_HINT_SIZE,
+      sharedMaxSize,
     );
-    setDisplay(ctx, size);
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(item.value, x, y + rowH - 26);
-    if (item.hint) {
-      setBody(ctx, 700, 25);
-      ctx.fillText(item.hint, x, y + rowH - 2);
-    }
   });
 
   drawCaption(ctx, G, card.caption, skin.ink);
+}
+
+const BAR_LABEL_MAX_SIZE = 24;
+const BAR_LABEL_MIN_SIZE = 16;
+const BAR_LABEL_MIN_GAP = 8;
+/** Non-highlight bars mirror the DOM's `currentColor` at `opacity-70`. */
+const BAR_FILL_ALPHA = 0.7;
+
+interface BarLabelLayout {
+  size: number;
+  /** Lines to draw per bar; empty for bars that keep no label. */
+  lines: string[][];
+  labelled: Set<number>;
+}
+
+/**
+ * Splits a long label into two lines at the space nearest its middle, so
+ * multi-word categories ("Voice notes", "Contact cards") stay legible in a
+ * narrow slot. Short labels and single words stay on one line.
+ */
+function wrapBarLabel(ctx: CanvasRenderingContext2D, text: string, slot: number): string[] {
+  const gap = Math.max(2, Math.round(slot * 0.04));
+  if (ctx.measureText(text).width <= slot - gap) return [text];
+  const spaces: number[] = [];
+  for (let i = 0; i < text.length; i++) if (text[i] === " ") spaces.push(i);
+  if (spaces.length === 0) return [text];
+  const middle = text.length / 2;
+  const cut = spaces.reduce((best, i) => (Math.abs(i - middle) < Math.abs(best - middle) ? i : best), spaces[0]);
+  const first = text.slice(0, cut).trim();
+  const second = text.slice(cut + 1).trim();
+  if (!first || !second) return [text];
+  const maxLine = Math.max(ctx.measureText(first).width, ctx.measureText(second).width);
+  return maxLine < ctx.measureText(text).width ? [first, second] : [text];
+}
+
+/**
+ * Picks a label size and subset for the vertical bar chart. Prefers showing as
+ * many labels as possible (smallest step) at the largest font that still clears
+ * every neighbour; dense hour charts keep their every-third-bar cadence.
+ */
+function layoutBarLabels(
+  ctx: CanvasRenderingContext2D,
+  texts: string[],
+  slot: number,
+  minStep: number,
+): BarLabelLayout {
+  const count = texts.length;
+  for (let step = Math.max(1, Math.floor(minStep)); step <= count; step++) {
+    const indices = labelledIndices(count, step);
+    for (let size = BAR_LABEL_MAX_SIZE; size >= BAR_LABEL_MIN_SIZE; size -= 2) {
+      setBody(ctx, 600, size);
+      const lines = texts.map((text) => wrapBarLabel(ctx, text, slot));
+      const widths = lines.map((ls) => Math.max(...ls.map((line) => ctx.measureText(line).width)));
+      if (!labelsFit(widths, slot, indices, BAR_LABEL_MIN_GAP)) continue;
+      const labelled = new Set(indices);
+      return {
+        size,
+        lines: lines.map((ls, i) => (labelled.has(i) ? ls : [])),
+        labelled,
+      };
+    }
+  }
+  // Nothing fits even at one label: draw none rather than overlap.
+  return { size: BAR_LABEL_MIN_SIZE, lines: texts.map(() => []), labelled: new Set() };
 }
 
 function drawBars(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCard, skin: Ink) {
@@ -579,32 +732,39 @@ function drawBars(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCard, s
     const barW = Math.max(8, slot * 0.6);
     const areaH = Math.max(160, chartBottom - chartTop - 60);
     const baseY = chartTop + areaH;
-    ctx.strokeStyle = skin.ink;
-    ctx.lineWidth = 4;
+
+    // Ground line in the same quiet ink as the grid rules.
+    ctx.save();
+    ctx.strokeStyle = rgba(skin.ink, GRID_RULE_ALPHA);
+    ctx.lineWidth = GRID_RULE_WIDTH;
     ctx.beginPath();
     ctx.moveTo(G.contentLeft, baseY + 2);
     ctx.lineTo(G.contentRight, baseY + 2);
     ctx.stroke();
+    ctx.restore();
 
+    // Filled bars like the DOM card: the highlight uses the skin's bar colour,
+    // the rest currentColor at 70% opacity.
+    const labels = layoutBarLabels(ctx, items.map((item) => item.label), slot, n > 12 ? 3 : 1);
     items.forEach((item, i) => {
       const h = Math.max(6, (item.value / max) * areaH);
       const x = G.contentLeft + i * slot + (slot - barW) / 2;
       roundRect(ctx, x, baseY - h, barW, h, 2);
-      if (item.highlight) {
-        ctx.fillStyle = skin.tagBg;
-        ctx.fill();
-      } else {
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = skin.ink;
-        ctx.stroke();
-      }
-      const every = n > 12 ? 3 : 1;
-      if (i % every === 0) {
-        setBody(ctx, 600, 24);
-        ctx.fillStyle = skin.ink;
-        ctx.textAlign = "center";
-        ctx.fillText(item.label, x + barW / 2, baseY + 42);
-      }
+      ctx.fillStyle = item.highlight ? skin.bar : rgba(skin.ink, BAR_FILL_ALPHA);
+      ctx.fill();
+    });
+
+    setBody(ctx, 600, labels.size);
+    ctx.fillStyle = skin.ink;
+    ctx.textAlign = "center";
+    const labelLineH = Math.round(labels.size * 1.25);
+    const labelTop = baseY + 28 + Math.round(labels.size * BODY_CAP_RATIO);
+    items.forEach((item, i) => {
+      if (!labels.labelled.has(i)) return;
+      const cx = G.contentLeft + i * slot + slot / 2;
+      labels.lines[i].forEach((line, li) => {
+        ctx.fillText(line, cx, labelTop + li * labelLineH);
+      });
     });
   }
 
@@ -717,42 +877,28 @@ function drawArchetype(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCa
     const bottom = G.footerY - 60;
     const top = Math.min(Math.max(cursor + 44, G.contentTop + 380), bottom - 220);
     const rows = Math.ceil(grid.length / 2);
-    const rowH = Math.min(210, (bottom - top) / rows);
-    const colW = width / 2;
-    const cellPad = 22;
-    ctx.strokeStyle = skin.ink;
-    ctx.lineWidth = 3;
-    for (let r = 1; r < rows; r++) {
-      ctx.beginPath();
-      ctx.moveTo(G.contentLeft, top + r * rowH - 18);
-      ctx.lineTo(G.contentRight, top + r * rowH - 18);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.moveTo(G.contentLeft + colW, top - 16);
-    ctx.lineTo(G.contentLeft + colW, top + rowH * rows - 16);
-    ctx.stroke();
+    const layout = layoutGrid({
+      contentLeft: G.contentLeft,
+      contentRight: G.contentRight,
+      top,
+      bottom,
+      rows,
+      padY: 28,
+      maxRowHeight: 210,
+    });
+    drawGridRules(ctx, layout, skin.ink);
     grid.forEach((item, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const x = G.contentLeft + col * colW + (col === 0 ? 0 : cellPad);
-      const y = top + row * rowH;
-      setBody(ctx, 700, 24);
-      ctx.fillStyle = skin.ink;
-      ctx.textAlign = "left";
-      ctx.fillText(item.label, x, y + 34);
-      const size = fitSingleLine(
+      drawGridCell(
         ctx,
-        item.value,
-        colW - cellPad * 2,
-        Math.max(30, Math.min(62, rowH * 0.42)),
+        layout,
+        Math.floor(i / 2),
+        i % 2,
+        item,
+        skin.ink,
         24,
-        400,
-        "display",
+        24,
+        62,
       );
-      setDisplay(ctx, size);
-      ctx.fillStyle = skin.ink;
-      ctx.fillText(item.value, x, y + rowH - 22);
     });
   }
 }
@@ -867,15 +1013,32 @@ export async function renderShareCard({ card, format }: RenderOptions): Promise<
   });
 }
 
+export interface RenderAllMeta {
+  /** Chat name for the exported file names. */
+  title: string;
+  /** Year window for the exported file names. */
+  year: number | "all";
+}
+
 /** Convenience for the UI: render every story card in one format. */
 export async function renderAllCards(
   cards: StoryCard[],
   format: ShareFormat,
+  meta: RenderAllMeta,
 ): Promise<{ card: StoryCard; blob: Blob; filename: string }[]> {
   const out: { card: StoryCard; blob: Blob; filename: string }[] = [];
   for (const card of cards) {
     const blob = await renderShareCard({ card, format });
-    out.push({ card, blob, filename: `whatstat-${card.id}-${SHARE_SIZES[format].file}.png` });
+    out.push({
+      card,
+      blob,
+      filename: shareCardFileName({
+        title: meta.title,
+        year: meta.year,
+        card: card.id,
+        format: SHARE_SIZES[format].file,
+      }),
+    });
   }
   return out;
 }

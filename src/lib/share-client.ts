@@ -41,12 +41,5 @@ export async function shareOrDownload(
   return "downloaded";
 }
 
-export function safeFileName(parts: string[]): string {
-  return (
-    parts
-      .join("-")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "whatstat"
-  );
-}
+// The naming rules live in core so they can be unit-tested without a browser.
+export { safeFileName } from "@/core/share/filename";
