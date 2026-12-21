@@ -1,0 +1,325 @@
+/* Hallmark · shape: Afterglow dark stage, grainy gradient plates over aubergine, bone ink on solid wells, one acid action per fold · genre: playful · theme: Afterglow (lab pick from /compare, seed whatsapp-chat-year-review-0674·e4e483a5·2026-12-18·r1) · redesign: full (page + app screens)
+ * hero: Stage, copy left and sample plates right on a drifting field · nav: dark masthead, wordmark, links, one gradient action · footer: colophon well
+ * imagery: real product captures in sample plates · signature: Solar Flare (ember to magenta) and Acid Arc (lime to amber) gradient plates with static grain, no purple-blue / purple-pink / cyan-on-dark ramps
+ * axes: dark/display-heavy/chromatic-ember · posture: restrained accent · contrast: pass · fold: pass · v2.1.0 */
+/* Hallmark · pre-emit critique: P5 H4 E4 S4 R5 V5 · weakest: E, keep body text on solid aubergine or bone, never on a gradient; smoke wells stay solid lightness steps with a 1px inner-top edge, no backdrop blur on scroll lists */
+/* Hallmark · dismissed 24 · ember and magenta gradient plates are declared fills under Afterglow; the render tier measures them under its full-palette cap */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
+@layer components {
+  .label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 48px;
+    padding-inline: var(--space-lg);
+    border: 0;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: var(--text-md);
+    line-height: 1.1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      translate var(--dur-short) var(--ease-glow),
+      box-shadow var(--dur-short) var(--ease-glow),
+      background-color var(--dur-short) var(--ease-glow),
+      filter var(--dur-short) var(--ease-glow),
+      color var(--dur-short) var(--ease-glow);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--grad-solar);
+    color: var(--color-accent-ink);
+    box-shadow: var(--shadow-primary);
+  }
+  .btn-primary:hover:not(:disabled) {
+    translate: 0 -2px;
+    filter: brightness(1.07);
+    box-shadow: var(--shadow-primary-hover);
+  }
+  .btn-primary:active:not(:disabled) {
+    translate: 0 1px;
+    box-shadow: var(--shadow-primary-active);
+  }
+  .btn-ghost {
+    background: var(--color-wash-1);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--color-wash-2);
+    translate: 0 -2px;
+    box-shadow: var(--shadow-ghost-hover);
+  }
+  .btn-ghost:active:not(:disabled) {
+    translate: 0 1px;
+    box-shadow: inset 0 0 0 1px var(--color-rule-strong), var(--shadow-press);
+  }
+  .btn-sm {
+    min-height: 40px;
+    padding-inline: var(--space-md);
+    font-size: var(--text-sm);
+  }
+  .btn-xl {
+    min-height: 54px;
+    padding-inline: var(--space-xl);
+    font-size: 1.0625rem;
+  }
+
+  /* Afterglow surfaces */
+  .plate {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: var(--radius-card);
+    background: var(--grad-solar);
+    color: var(--color-accent-ink);
+    box-shadow: var(--shadow-glow);
+  }
+  .plate-acid {
+    background: var(--grad-acid);
+    box-shadow: var(--shadow-glow-acid);
+  }
+  .well {
+    position: relative;
+    border-radius: var(--radius-card);
+    background: var(--grad-well);
+    border: 1px solid var(--color-rule);
+    box-shadow: var(--shadow-well);
+  }
+  .sheet {
+    background: var(--grad-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-well);
+  }
+  .sheet-dashed {
+    background: var(--color-bg-2);
+    border: 1px dashed var(--color-rule-strong);
+    border-radius: var(--radius-card);
+  }
+  .lift {
+    transition:
+      translate var(--dur-long) var(--ease-glow),
+      box-shadow var(--dur-long) var(--ease-glow);
+  }
+  .lift:hover {
+    translate: 0 -4px;
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding-block: var(--space-2xs);
+    padding-inline: var(--space-sm);
+    border-radius: var(--radius-pill);
+    background: var(--color-acid);
+    color: var(--color-deep);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .tag-pink {
+    background: var(--grad-solar);
+    color: var(--color-accent-ink);
+  }
+  /* Gradient acid pill: Acid Arc (lime → amber) with deep ink, used for comparison winners. */
+  .pill-acid {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding-block: var(--space-2xs);
+    padding-inline: var(--space-sm);
+    border-radius: var(--radius-pill);
+    background: var(--grad-acid);
+    color: var(--color-deep);
+    font-weight: 700;
+    box-shadow: var(--shadow-glow-acid);
+  }
+  .tag-ink {
+    background: var(--color-wash-3);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+  }
+
+  .field-ui {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 var(--space-sm);
+    border: 1px solid var(--color-rule-strong);
+    border-radius: 14px;
+    background: var(--color-bg-3);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: var(--text-md);
+    line-height: 1.2;
+  }
+  .field-ui:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .field-ui:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .link {
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--color-edge);
+    text-underline-offset: 4px;
+    transition: color var(--dur-short) var(--ease-glow), text-decoration-color var(--dur-short) var(--ease-glow);
+  }
+  .link:hover {
+    color: var(--color-acid);
+    text-decoration-color: var(--color-acid);
+  }
+
+  .rule-dashed {
+    border: 0;
+    border-top: 1px dashed var(--color-rule-strong);
+  }
+  .rule-ink {
+    border: 0;
+    border-top: 1px solid var(--color-rule-strong);
+  }
+
+  .stage {
+    background: var(--color-stage);
+    color: var(--color-ink);
+  }
+  .stage :focus-visible {
+    outline-color: var(--color-focus);
+  }
+
+  /* Card skins shared by the story deck and dashboard hero; the canvas renderer mirrors these pairs. */
+  .skin-card {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+  /* Solar Flare: ember → magenta with a bone sheen up top and amber warmth low-left. */
+  .skin-solar {
+    background-color: var(--color-ember);
+    background-image: var(--grad-skin-solar);
+    color: var(--color-accent-ink);
+    --skin-tag-bg: var(--color-deep);
+    --skin-tag-ink: var(--color-ink);
+    --skin-bar: var(--color-acid);
+  }
+  /* Acid Arc: lime → amber with a bone sheen and a magenta pop bottom-right. */
+  .skin-acid {
+    background-color: var(--color-acid);
+    background-image: var(--grad-skin-acid);
+    color: var(--color-accent-ink);
+    --skin-tag-bg: var(--color-deep);
+    --skin-tag-ink: var(--color-ink);
+    --skin-bar: var(--color-deep);
+  }
+  /* Ink: aubergine smoked card lit by ember, magenta and a hint of acid. */
+  .skin-ink {
+    background-color: var(--color-stage);
+    background-image: var(--grad-skin-ink);
+    color: var(--color-ink);
+    --skin-tag-bg: var(--color-acid);
+    --skin-tag-ink: var(--color-deep);
+    --skin-bar: var(--color-acid);
+  }
+  /* Dark cards carry less grain than the light plates. */
+  .skin-ink.grain-plate::after {
+    opacity: var(--grain-ink-opacity);
+  }
+  /* Bone: a dawn gradient (cream → apricot → blush) instead of flat paper white. */
+  .skin-bone {
+    background-color: var(--color-bone);
+    background-image: var(--grad-skin-bone);
+    color: var(--color-deep);
+    --skin-tag-bg: var(--color-deep);
+    --skin-tag-ink: var(--color-acid);
+    --skin-bar: var(--color-ember);
+  }
+  /* Buttons inside a skin hero follow the skin so they stay readable on every colour.
+     Hover keeps the shared button lift/focus from .btn-*; only fills and ink are re-skinned. */
+  .skin-card .btn-primary {
+    background: var(--skin-tag-bg);
+    color: var(--skin-tag-ink);
+    box-shadow: var(--shadow-press), inset 0 1px 0 var(--color-edge);
+  }
+  .skin-card .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+  .skin-card .btn-ghost {
+    background: color-mix(in oklab, currentColor 10%, transparent);
+    color: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 45%, transparent);
+  }
+  .skin-card .btn-ghost:hover:not(:disabled) {
+    background: color-mix(in oklab, currentColor 18%, transparent);
+  }
+  .skin-card :focus-visible {
+    outline-color: var(--skin-tag-bg);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.grid > * {
+  min-width: 0;
+}
+
+.site-masthead {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky-nav);
+  background: var(--color-bg);
+  border-bottom: var(--rule-bar) solid var(--color-rule);
+}
+
+/* Home hero heading: sized against its own column so "unwrapped." never wraps
+   mid-word or clips at any viewport width (Syne 800 is very wide). */
+.hero-copy {
+  container-type: inline-size;
+}
+.hero-title {
+  font-size: clamp(1.8rem, 9.6cqw, 3.9rem);
+  max-width: none;
+}
+
+.progress-fill { transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .progress-fill { animation: progress-fill 480ms var(--ease-glow) both; }
+  @keyframes progress-fill { from { transform: scaleX(0.05); } to { transform: scaleX(1); } }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-panel { animation: tab-rise 360ms var(--ease-glow) both; }
+  @keyframes tab-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+}
