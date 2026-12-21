@@ -10,10 +10,30 @@ import type {
 } from "../types";
 
 /**
+ * Largest chat text accepted: raw .txt bytes, or the declared uncompressed size
+ * of the text entry inside a ZIP. Bigger inputs are refused with a warning
+ * instead of being buffered or inflated.
+ */
+export const MAX_CHAT_TEXT_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Largest ZIP archive accepted, in compressed bytes. WhatsApp's "include media"
+ * exports run to hundreds of megabytes, so this is a ceiling on what one drop
+ * may hand to the browser at once.
+ */
+export const MAX_ZIP_BYTES = 200 * 1024 * 1024;
+
+function megabytes(bytes: number): string {
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
+/**
  * Ingest module — the only place that knows WhatsApp's raw export formats.
  *
- * Accepts .txt files or .zip archives (only the chat text is read; media
- * entries are ignored and never decoded). Returns normalized Chats sorted
+ * Accepts .txt files or .zip archives. Only the chat text is ever decompressed:
+ * every other entry (media, stickers, voice notes) stays compressed and
+ * untouched, and an archive whose text entry is above MAX_CHAT_TEXT_BYTES is
+ * skipped before it is inflated. Returns normalized Chats sorted
  * chronologically, plus warnings for anything surprising.
  */
 export function ingest(files: IngestFile[]): IngestResult {
@@ -38,21 +58,35 @@ export function ingestOne(file: IngestFile): IngestResult {
     file.bytes.length > 4 && file.bytes[0] === 0x50 && file.bytes[1] === 0x4b;
 
   if (isZip) {
+    if (file.bytes.length > MAX_ZIP_BYTES) {
+      warnings.push({
+        code: "too-large",
+        message: `This ZIP is larger than ${megabytes(MAX_ZIP_BYTES)}, so it was skipped.`,
+        file: file.name,
+      });
+      return { chats: [], warnings };
+    }
     try {
-      const entries = unzipSync(file.bytes);
-      const names = Object.keys(entries);
-      const txtName =
-        names.find((n) => /(^|\/)_chat\.txt$/i.test(n)) ??
-        names.find((n) => /\.txt$/i.test(n));
-      if (!txtName) {
-        warnings.push({
-          code: "no-chat-text",
-          message: "This ZIP has no chat text file inside it.",
-          file: file.name,
-        });
+      const entry = extractZipChatText(file.bytes);
+      if (!entry.bytes) {
+        warnings.push(
+          entry.oversized
+            ? {
+                code: "too-large",
+                message: `The chat text inside this ZIP is larger than ${megabytes(
+                  MAX_CHAT_TEXT_BYTES,
+                )}, so it was skipped.`,
+                file: file.name,
+              }
+            : {
+                code: "no-chat-text",
+                message: "This ZIP has no chat text file inside it.",
+                file: file.name,
+              },
+        );
         return { chats: [], warnings };
       }
-      text = new TextDecoder("utf-8").decode(entries[txtName]);
+      text = new TextDecoder("utf-8").decode(entry.bytes);
       titleFromZip = file.name;
     } catch {
       warnings.push({
@@ -63,12 +97,63 @@ export function ingestOne(file: IngestFile): IngestResult {
       return { chats: [], warnings };
     }
   } else {
+    if (file.bytes.length > MAX_CHAT_TEXT_BYTES) {
+      warnings.push({
+        code: "too-large",
+        message: `This chat file is larger than ${megabytes(MAX_CHAT_TEXT_BYTES)}, so it was skipped.`,
+        file: file.name,
+      });
+      return { chats: [], warnings };
+    }
     text = new TextDecoder("utf-8").decode(file.bytes);
   }
 
   const parsed = parseChatText(text, file.name, titleFromZip);
   warnings.push(...parsed.warnings);
   return { chats: parsed.chats, warnings };
+}
+
+interface ZipTextEntry {
+  bytes: Uint8Array | null;
+  /** True when a chat text entry exists but is above MAX_CHAT_TEXT_BYTES. */
+  oversized: boolean;
+}
+
+/**
+ * Pulls the one entry ingest needs out of a ZIP. WhatsApp names it `_chat.txt`,
+ * so that name wins when present; otherwise the first `.txt` entry is used.
+ */
+function extractZipChatText(bytes: Uint8Array): ZipTextEntry {
+  const preferred = unzipTextEntry(bytes, /(^|\/)_chat\.txt$/i);
+  if (preferred.bytes || preferred.oversized) return preferred;
+  return unzipTextEntry(bytes, /\.txt$/i);
+}
+
+/**
+ * Decompresses at most one matching entry. The filter runs before fflate
+ * allocates or inflates an entry, so media entries — and any text entry larger
+ * than MAX_CHAT_TEXT_BYTES — never reach memory. (fflate still rejects an
+ * archive outright if any entry declares an impossible compression ratio, which
+ * surfaces as the caller's "unreadable ZIP" warning.)
+ */
+function unzipTextEntry(bytes: Uint8Array, namePattern: RegExp): ZipTextEntry {
+  const picked: string[] = [];
+  let oversized = false;
+  const entries = unzipSync(bytes, {
+    filter: (info) => {
+      if (!namePattern.test(info.name)) return false;
+      if (info.originalSize > MAX_CHAT_TEXT_BYTES) {
+        oversized = true;
+        return false;
+      }
+      // Ingest only ever reads one text entry, so never inflate a second one.
+      if (picked.length > 0) return false;
+      picked.push(info.name);
+      return true;
+    },
+  });
+  const name = picked[0];
+  return { bytes: name === undefined ? null : entries[name], oversized };
 }
 
 /* ------------------------------------------------------------------ */

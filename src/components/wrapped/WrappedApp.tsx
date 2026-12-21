@@ -81,7 +81,9 @@ export function WrappedApp() {
       );
       if (chats.length === 0) {
         setError(
-          "No WhatsApp chat was found in that file. Export a chat with WhatsApp’s Export chat feature and try again.",
+          warnings.length > 0
+            ? "No WhatsApp chat could be read from those files. See the notes below."
+            : "No WhatsApp chat was found in that file. Export a chat with WhatsApp’s Export chat feature and try again.",
         );
         return;
       }

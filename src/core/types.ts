@@ -29,7 +29,9 @@ export type IngestWarningCode =
   | "out-of-order"
   | "empty"
   | "unreadable-file"
-  | "no-chat-text";
+  | "no-chat-text"
+  | "too-large"
+  | "too-many-files";
 
 export interface IngestWarning {
   code: IngestWarningCode;

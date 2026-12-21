@@ -61,3 +61,69 @@ export function zipWithChat(files: Record<string, string>): Uint8Array {
   for (const [name, content] of Object.entries(files)) entries[name] = strToU8(content);
   return zipSync(entries);
 }
+
+/** Locates a ZIP entry's central directory record and lets a test rewrite fields in it. */
+function patchZipEntry(
+  zip: Uint8Array,
+  entryName: string,
+  patch: (view: DataView, headerOffset: number) => void,
+): Uint8Array {
+  const out = zip.slice();
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+
+  // End of central directory record (0x06054b50) sits in the last 22 bytes when
+  // there is no archive comment.
+  let eocd = out.length - 22;
+  while (eocd >= 0 && view.getUint32(eocd, true) !== 0x06054b50) eocd -= 1;
+  if (eocd < 0) throw new Error("not a ZIP archive");
+
+  const entryCount = view.getUint16(eocd + 10, true);
+  let offset = view.getUint32(eocd + 16, true);
+  const decoder = new TextDecoder();
+
+  for (let i = 0; i < entryCount; i++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) {
+      throw new Error("bad central directory header");
+    }
+    const nameLen = view.getUint16(offset + 28, true);
+    const extraLen = view.getUint16(offset + 30, true);
+    const commentLen = view.getUint16(offset + 32, true);
+    const name = decoder.decode(out.subarray(offset + 46, offset + 46 + nameLen));
+    if (name === entryName) {
+      patch(view, offset);
+      return out;
+    }
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+
+  throw new Error(`no ${entryName} entry in archive`);
+}
+
+/**
+ * Rewrites the uncompressed size a ZIP's central directory *declares* for one
+ * entry, leaving the stored bytes alone. Lets tests build an archive whose text
+ * entry claims to expand past the ingest cap without allocating that much.
+ */
+export function zipWithDeclaredSize(
+  zip: Uint8Array,
+  entryName: string,
+  declaredBytes: number,
+): Uint8Array {
+  return patchZipEntry(zip, entryName, (view, headerOffset) => {
+    view.setUint32(headerOffset + 24, declaredBytes, true);
+  });
+}
+
+/**
+ * Rewrites an entry's declared compression method (central directory offset 10).
+ * Tests use it to mark an entry as needing a decoder fflate does not have.
+ */
+export function zipWithCompression(
+  zip: Uint8Array,
+  entryName: string,
+  method: number,
+): Uint8Array {
+  return patchZipEntry(zip, entryName, (view, headerOffset) => {
+    view.setUint16(headerOffset + 10, method, true);
+  });
+}

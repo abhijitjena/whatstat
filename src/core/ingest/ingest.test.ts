@@ -1,5 +1,6 @@
+import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { ingest, ingestOne } from "./index";
+import { MAX_CHAT_TEXT_BYTES, MAX_ZIP_BYTES, ingest, ingestOne } from "./index";
 import {
   ANDROID_12H_NNBSP,
   ANDROID_MIXED,
@@ -9,6 +10,8 @@ import {
   US_MONTH_FIRST,
   fileOf,
   zipWithChat,
+  zipWithCompression,
+  zipWithDeclaredSize,
 } from "@/test/fixtures";
 
 describe("ingest — Android format", () => {
@@ -169,5 +172,105 @@ describe("ingest — format variants", () => {
       fileOf("Chat with R.txt", "05/06/25, 9:00 AM - ~Riya: hi\n05/06/25, 9:01 AM - Me: hello"),
     ).chats[0];
     expect(chat.participants).toEqual(["Riya", "Me"]);
+  });
+});
+
+describe("ingest — resource limits", () => {
+  /** A stored (uncompressed) archive, so the entry's declared size is honoured. */
+  const storedZip = (files: Record<string, string>) => {
+    const entries: Record<string, Uint8Array> = {};
+    for (const [name, content] of Object.entries(files)) entries[name] = strToU8(content);
+    return zipSync(entries, { level: 0 });
+  };
+
+  it("refuses a ZIP whose chat text declares more than the cap, without inflating it", () => {
+    const zip = zipWithDeclaredSize(
+      storedZip({ "_chat.txt": ANDROID_MIXED }),
+      "_chat.txt",
+      MAX_CHAT_TEXT_BYTES + 1,
+    );
+    const result = ingestOne({ name: "WhatsApp Chat with Riya.zip", bytes: zip });
+    expect(result.chats).toEqual([]);
+    expect(result.warnings).toEqual([
+      {
+        code: "too-large",
+        message: expect.stringContaining("32 MB"),
+        file: "WhatsApp Chat with Riya.zip",
+      },
+    ]);
+  });
+
+  it("reports an oversized _chat.txt rather than falling back to another .txt in the archive", () => {
+    const zip = zipWithDeclaredSize(
+      storedZip({ "_chat.txt": ANDROID_MIXED, "notes.txt": "just some notes" }),
+      "_chat.txt",
+      MAX_CHAT_TEXT_BYTES + 1,
+    );
+    const result = ingestOne({ name: "export.zip", bytes: zip });
+    expect(result.chats).toEqual([]);
+    expect(result.warnings.map((w) => w.code)).toEqual(["too-large"]);
+  });
+
+  it("still prefers _chat.txt when the archive holds other text files too", () => {
+    const zip = zipWithChat({ "notes.txt": "not a chat at all", "_chat.txt": ANDROID_MIXED });
+    const chat = ingestOne({ name: "WhatsApp Chat with Riya.zip", bytes: zip }).chats[0];
+    expect(chat.title).toBe("Riya");
+    expect(chat.messages.length).toBeGreaterThan(5);
+  });
+
+  it("refuses a plain .txt above the cap", () => {
+    const result = ingestOne({
+      name: "WhatsApp Chat with Riya.txt",
+      bytes: new Uint8Array(MAX_CHAT_TEXT_BYTES + 1),
+    });
+    expect(result.chats).toEqual([]);
+    expect(result.warnings).toEqual([
+      {
+        code: "too-large",
+        message: expect.stringContaining("32 MB"),
+        file: "WhatsApp Chat with Riya.txt",
+      },
+    ]);
+  });
+
+  it("refuses a ZIP archive above the archive cap", () => {
+    const bytes = new Uint8Array(MAX_ZIP_BYTES + 1);
+    bytes[0] = 0x50; // "PK" — enough for ingest to treat it as a ZIP
+    bytes[1] = 0x4b;
+    const result = ingestOne({ name: "WhatsApp Chat with Riya.zip", bytes });
+    expect(result.chats).toEqual([]);
+    expect(result.warnings).toEqual([
+      {
+        code: "too-large",
+        message: expect.stringContaining("200 MB"),
+        file: "WhatsApp Chat with Riya.zip",
+      },
+    ]);
+  });
+
+  it("never decodes media entries, even ones fflate has no decoder for", () => {
+    // In-order chat with no quirks, so a clean read produces no warnings at all.
+    const chat = [
+      "05/06/25, 9:00 AM - Me: morning",
+      "05/06/25, 9:01 AM - Riya: morning!",
+    ].join("\n");
+    // LZMA (14) is a method fflate cannot inflate: if ingest tried to decode this
+    // media entry, the whole archive would fail with an "unreadable-file" warning.
+    const zip = zipWithCompression(
+      storedZip({ "_chat.txt": chat, "IMG-20250112-WA0001.jpg": "not actually an image" }),
+      "IMG-20250112-WA0001.jpg",
+      14,
+    );
+
+    const result = ingestOne({ name: "WhatsApp Chat with Riya.zip", bytes: zip });
+    expect(result.warnings).toEqual([]);
+    expect(result.chats[0].title).toBe("Riya");
+    expect(result.chats[0].messages.map((m) => m.text)).toEqual(["morning", "morning!"]);
+  });
+
+  it("still reports an empty ZIP with no text entry as no-chat-text", () => {
+    const zip = zipWithChat({ "IMG-20250112-WA0001.jpg": "not actually an image" });
+    const result = ingestOne({ name: "media-only.zip", bytes: zip });
+    expect(result.warnings.map((w) => w.code)).toEqual(["no-chat-text"]);
   });
 });
