@@ -184,6 +184,21 @@ describe("analyzeChat — expression lists", () => {
     expect(phrases.find((p) => p.phrase === "weekend trip planning starts tomorrow")?.count).toBe(3);
   });
 
+  it("keeps participant names (typed or mentioned) out of the word list", () => {
+    const CHAT = [
+      "10/02/25, 9:00 AM - Abhijit Jena: Riya are you coming tomorrow",
+      "10/02/25, 9:01 AM - Riya Sharma: yes abhijit booking train tickets",
+      "10/02/25, 9:02 AM - Abhijit Jena: @Riya bring snacks please",
+      "10/02/25, 9:03 AM - Riya Sharma: snacks packed",
+    ].join("\n");
+    const report = analyzeChat(chatFrom(CHAT), { year: 2025, me: "Abhijit Jena" });
+    const words = report.expression.topWords.map((w) => w.word);
+    for (const name of ["abhijit", "jena", "riya", "sharma"]) {
+      expect(words).not.toContain(name);
+    }
+    expect(report.expression.topWords[0]).toEqual({ word: "snacks", count: 2 });
+  });
+
   it("handles captions that wrap the media placeholder in either order", () => {
     const CHAT = [
       "10/02/25, 9:00 AM - Me: image omitted",

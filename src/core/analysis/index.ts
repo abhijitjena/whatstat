@@ -319,6 +319,15 @@ export function analyzeChat(chat: Chat, options: AnalyzeOptions): WrappedReport 
   if (me && !names.includes(me)) names.push(me);
   for (const n of names) ensure(n);
 
+  // Someone's name — typed in a message or @mentioned — is not a "word you wore out".
+  const nameWords = new Set<string>();
+  for (const n of names) {
+    for (const t of tokenize(n)) {
+      if (t.length >= MIN_WORD_LENGTH && !/^\p{N}+$/u.test(t)) nameWords.add(t);
+    }
+  }
+  const isStoryWord = (w: string) => isMeaningfulWord(w) && !nameWords.has(w);
+
   const wordCounts = new Map<string, number>();
   const emojiCounts = new Map<string, number>();
   const phraseCounts = new Map<string, number>();
@@ -346,7 +355,7 @@ export function analyzeChat(chat: Chat, options: AnalyzeOptions): WrappedReport 
     const content = contentText(m);
     if (content !== null) {
       const tokens = tokenize(content);
-      const words = tokens.filter(isMeaningfulWord);
+      const words = tokens.filter(isStoryWord);
       const chars = countChars(content);
       const emojis = extractEmojis(content);
 

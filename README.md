@@ -19,7 +19,8 @@ legitimate path — Whatstat parses that file locally.
   ignored), multiline messages, system messages, media placeholders, deleted messages, links,
   out-of-order repair, warnings for partial/unreadable exports.
 - **Analysis** (`src/core/analysis`): totals, sent vs received, words/characters, top 50 words
-  (English + Hindi/Hinglish stopwords), top emojis (grapheme-correct), curated + chat-mined
+  (English + Hindi/Hinglish stopwords; participant names typed or @mentioned are excluded), top
+  emojis (grapheme-correct), curated + chat-mined
   phrases (repeated 2–5 word combos, top 50), hour /
   weekday / month rhythms, busiest day, streaks, silences, reply times, sessions, double texts,
   media breakdown, per-participant stats, and a deterministic **archetype**. WhatsApp notices
