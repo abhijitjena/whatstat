@@ -376,11 +376,8 @@ function drawCardHead(
 }
 
 function drawCardFoot(ctx: CanvasRenderingContext2D, G: Geometry, ink: string) {
-  setBody(ctx, 600, 21);
   ctx.fillStyle = ink;
   ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "left";
-  ctx.fillText("Made on your device. Nothing left your device.", G.contentLeft, G.footerY);
   ctx.textAlign = "right";
   setDisplay(ctx, 24);
   ctx.fillText("Whatstat", G.contentRight, G.footerY);

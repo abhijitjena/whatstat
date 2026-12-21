@@ -259,8 +259,7 @@ export function StoryCardView({ card }: { card: StoryCard }) {
         ) : null}
       </div>
 
-      <div className="relative z-10 mt-6 flex items-center justify-between gap-3 border-t border-current/25 pt-3 text-[11px] font-semibold">
-        <span>Made on your device. Nothing left your device.</span>
+      <div className="relative z-10 mt-6 flex items-center justify-end gap-3 border-t border-current/25 pt-3 text-[11px] font-semibold">
         <span>Whatstat</span>
       </div>
     </motion.article>
