@@ -222,6 +222,30 @@ function fitSingleLine(
   return minSize;
 }
 
+/**
+ * Largest display size whose word-wrapped lines respect `maxWidth`, `maxLines`
+ * and the vertical `budget` (first line's size + lines × line height). Returns
+ * null when even `minSize` cannot fit, so callers can shrink other text instead.
+ */
+function fitDisplayWithBudget(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  startSize: number,
+  minSize: number,
+  budget: number,
+): Fit | null {
+  for (let size = startSize; size >= minSize; size -= 2) {
+    setDisplay(ctx, size);
+    const lines = wrapAtWords(ctx, text, maxWidth);
+    if (lines.length > maxLines) continue;
+    if (lines.some((line) => ctx.measureText(line).width > maxWidth)) continue;
+    if (size + lines.length * Math.round(size * 1.02) <= budget) return { lines, size };
+  }
+  return null;
+}
+
 export interface Geometry {
   w: number;
   h: number;
@@ -832,6 +856,21 @@ function drawEmojis(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCard,
   drawCaption(ctx, G, card.caption, skin.ink);
 }
 
+const ARCHETYPE_TITLE_START = 104;
+const ARCHETYPE_TITLE_MIN = 40;
+const ARCHETYPE_TITLE_MAX_LINES = 4;
+const ARCHETYPE_PILL_START = 32;
+const ARCHETYPE_PILL_TOP_GAP = 16;
+const ARCHETYPE_PILL_BOTTOM_GAP = 36;
+const ARCHETYPE_CAPTION_START = 34;
+const ARCHETYPE_CAPTION_MIN = 20;
+const ARCHETYPE_CAPTION_MAX_LINES = 4;
+const ARCHETYPE_CAPTION_TOP_GAP = 24;
+/** Space between the text above and the grid's top rule. */
+const ARCHETYPE_GRID_GAP = 40;
+/** Rows never get shorter than this: the header shrinks first, never the grid. */
+const ARCHETYPE_GRID_MIN_ROW_H = 140;
+
 function drawArchetype(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCard, skin: Ink) {
   const width = G.contentRight - G.contentLeft;
   setBody(ctx, 700, 27);
@@ -840,9 +879,106 @@ function drawArchetype(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCa
   ctx.textBaseline = "alphabetic";
   if (card.label) ctx.fillText(card.label, G.contentLeft, G.labelY);
 
-  // Reserve right-hand slack and allow up to four lines so long names like
-  // "The Photo Dumper" or "The Conversation Starter" stay whole and padded.
-  const titleFit = fitLines(ctx, card.title, width - 12, 4, 104, 30, 400, "display");
+  const grid = card.grid ?? [];
+  const rows = Math.ceil(grid.length / 2);
+  const gridBottom = G.footerY - 60;
+  // The grid is always drawn below the header text, so the header has to fit in
+  // the band that is left once the grid's minimum height is reserved. Without
+  // this, a long title + tagline + blurb pushed the grid up over the caption.
+  const headerBudget =
+    rows > 0
+      ? gridBottom - rows * ARCHETYPE_GRID_MIN_ROW_H - ARCHETYPE_GRID_GAP - G.contentTop
+      : gridBottom - G.contentTop;
+
+  const subSize = card.subtitle
+    ? fitSingleLine(ctx, card.subtitle, width - 48, ARCHETYPE_PILL_START, 20, 700, "body")
+    : 0;
+  const pillH = card.subtitle ? Math.max(56, Math.round(subSize * 1.75)) : 0;
+  const pillBlock = card.subtitle
+    ? ARCHETYPE_PILL_TOP_GAP + pillH + ARCHETYPE_PILL_BOTTOM_GAP
+    : 0;
+
+  // Keep the design sizes when they fit (story, poster). When the band is tight
+  // (square with a three-line title), shrink the title first and then the blurb.
+  let titleFit: Fit | null = null;
+  let captionFit: Fit | null = null;
+  if (card.caption) {
+    let capStart = ARCHETYPE_CAPTION_START;
+    while (capStart >= ARCHETYPE_CAPTION_MIN) {
+      const cap = fitLines(
+        ctx,
+        card.caption,
+        width,
+        ARCHETYPE_CAPTION_MAX_LINES,
+        capStart,
+        ARCHETYPE_CAPTION_MIN,
+        600,
+        "body",
+      );
+      const capBlock = ARCHETYPE_CAPTION_TOP_GAP + cap.lines.length * Math.round(cap.size * 1.34);
+      const titleBudget = headerBudget - pillBlock - capBlock;
+      if (titleBudget > 0) {
+        const fit = fitDisplayWithBudget(
+          ctx,
+          card.title,
+          width - 12,
+          ARCHETYPE_TITLE_MAX_LINES,
+          ARCHETYPE_TITLE_START,
+          ARCHETYPE_TITLE_MIN,
+          titleBudget,
+        );
+        if (fit) {
+          titleFit = fit;
+          captionFit = cap;
+          break;
+        }
+      }
+      if (cap.size <= ARCHETYPE_CAPTION_MIN) break;
+      capStart = cap.size - 2;
+    }
+  } else {
+    const titleBudget = headerBudget - pillBlock;
+    titleFit =
+      titleBudget > 0
+        ? fitDisplayWithBudget(
+            ctx,
+            card.title,
+            width - 12,
+            ARCHETYPE_TITLE_MAX_LINES,
+            ARCHETYPE_TITLE_START,
+            ARCHETYPE_TITLE_MIN,
+            titleBudget,
+          )
+        : null;
+  }
+
+  // Content longer than the card: draw it at the minimum sizes anyway and let the
+  // grid sit below it (rows compress) rather than letting anything overlap.
+  if (!titleFit) {
+    titleFit = fitLines(
+      ctx,
+      card.title,
+      width - 12,
+      ARCHETYPE_TITLE_MAX_LINES,
+      ARCHETYPE_TITLE_MIN,
+      ARCHETYPE_TITLE_MIN,
+      400,
+      "display",
+    );
+    captionFit = card.caption
+      ? fitLines(
+          ctx,
+          card.caption,
+          width,
+          ARCHETYPE_CAPTION_MAX_LINES,
+          ARCHETYPE_CAPTION_MIN,
+          ARCHETYPE_CAPTION_MIN,
+          600,
+          "body",
+        )
+      : null;
+  }
+
   setDisplay(ctx, titleFit.size);
   ctx.fillStyle = skin.ink;
   let cursor = drawLines(
@@ -854,34 +990,37 @@ function drawArchetype(ctx: CanvasRenderingContext2D, G: Geometry, card: StoryCa
   );
 
   if (card.subtitle) {
-    const subSize = fitSingleLine(ctx, card.subtitle, width - 48, 32, 20, 700, "body");
     setBody(ctx, 700, subSize);
     const pillW = Math.min(width, ctx.measureText(card.subtitle).width + 40);
-    const pillH = Math.max(56, Math.round(subSize * 1.75));
-    roundRect(ctx, G.contentLeft, cursor + 16, pillW, pillH, pillH / 2);
+    roundRect(ctx, G.contentLeft, cursor + ARCHETYPE_PILL_TOP_GAP, pillW, pillH, pillH / 2);
     ctx.fillStyle = skin.tagBg;
     ctx.fill();
     ctx.fillStyle = skin.tagInk;
-    ctx.fillText(card.subtitle, G.contentLeft + 20, cursor + 16 + pillH * 0.64);
-    cursor += pillH + 36;
+    ctx.fillText(
+      card.subtitle,
+      G.contentLeft + 20,
+      cursor + ARCHETYPE_PILL_TOP_GAP + pillH * 0.64,
+    );
+    cursor += pillBlock;
   }
-  if (card.caption) {
-    const fit = fitLines(ctx, card.caption, width, 4, 34, 24, 600, "body");
-    setBody(ctx, 600, fit.size);
+  if (captionFit) {
+    setBody(ctx, 600, captionFit.size);
     ctx.fillStyle = skin.ink;
-    cursor = drawLines(ctx, fit.lines, G.contentLeft, cursor + 24, Math.round(fit.size * 1.34));
+    cursor = drawLines(
+      ctx,
+      captionFit.lines,
+      G.contentLeft,
+      cursor + ARCHETYPE_CAPTION_TOP_GAP,
+      Math.round(captionFit.size * 1.34),
+    );
   }
 
-  const grid = card.grid ?? [];
   if (grid.length > 0) {
-    const bottom = G.footerY - 60;
-    const top = Math.min(Math.max(cursor + 44, G.contentTop + 380), bottom - 220);
-    const rows = Math.ceil(grid.length / 2);
     const layout = layoutGrid({
       contentLeft: G.contentLeft,
       contentRight: G.contentRight,
-      top,
-      bottom,
+      top: cursor + ARCHETYPE_GRID_GAP,
+      bottom: gridBottom,
       rows,
       padY: 28,
       maxRowHeight: 210,
