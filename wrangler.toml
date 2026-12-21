@@ -1,3 +1,9 @@
 name = "whatstat"
 compatibility_date = "2026-12-20"
-pages_build_output_dir = "out"
+
+# Static-asset Worker: `wrangler deploy` uploads the Next.js static export in ./out.
+# Workers Builds (Git) runs `npm run build` then `npx wrangler deploy`, which reads this file.
+[assets]
+directory = "./out"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"

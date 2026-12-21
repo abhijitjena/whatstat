@@ -92,21 +92,23 @@ The production CSP is applied whenever `NODE_ENV=production` (so it is omitted i
 to let HMR websockets work). `next build` writes a fully static site to `out/`; `trailingSlash`
 is enabled so every static host resolves `/app`, `/privacy`, `/how-to-export`.
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare, static-asset Worker)
 
-The site is a pure static export — no server, no env vars. `out/` is the whole deployable.
+The site is a pure static export — no server, no env vars. `npm run build` writes `out/`, and
+`wrangler.toml` declares `out/` as a Workers **static-asset** bundle (`[assets] directory =
+"./out"`, trailing-slash HTML handling, `404.html` fallback), so `npx wrangler deploy` uploads it.
 
-- **Dashboard (Direct Upload)**: Workers & Pages → Create → Pages → upload the `out` folder.
-- **CLI**: `npm run deploy` (runs `npm run build` then `npx wrangler pages deploy`; the project
-  name and `out/` directory come from `wrangler.toml`). First run asks you to log in to Cloudflare.
-- **Git**: connect the repo with build command `npm run build` and output directory `out`
-  (Node 20+), and every push deploys.
+- **Git (Workers Builds)**: connect the repo with build command `npm run build`; the deploy
+  command stays the default `npx wrangler deploy`. Every push to `main` redeploys.
+- **CLI**: `npm run deploy` — builds, then `npx wrangler deploy` (first run asks you to log in).
+- `.nvmrc` pins Node 22 for the build.
 
-`public/_headers` ships to `out/_headers` and makes the host send the same CSP as a real header
-(plus `frame-ancestors 'none'`, `nosniff`, `no-referrer`, `Permissions-Policy`, COOP, HSTS) and
-long-lived caching for `/_next/static/*`. Keep its CSP in sync with `PROD_CSP` in
-`src/app/layout.tsx`. Host at a domain root (or custom domain): routes and CSP `<meta>` use
-absolute paths.
+`public/_headers` ships to `out/_headers`; static assets read it and send the same CSP as a real
+header (plus `frame-ancestors 'none'`, `nosniff`, `no-referrer`, `Permissions-Policy`, COOP, HSTS)
+and long-lived caching for `/_next/static/*`. Keep its CSP in sync with `PROD_CSP` in
+`src/app/layout.tsx`. Host at a domain root (or custom domain): routes and the CSP `<meta>` use
+absolute paths. (Legacy Cloudflare Pages projects work too: delete `wrangler.toml` and set build
+command `npm run build` with output directory `out`.)
 
 Local smoke test of the exported site: `python3 -m http.server -d out`, then open
 `http://localhost:8000/` and `/app/`.
